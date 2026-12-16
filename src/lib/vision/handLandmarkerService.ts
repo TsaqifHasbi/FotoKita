@@ -22,10 +22,10 @@ async function createWith(delegate: HandDelegate, wasmPath: string): Promise<Han
   return HL.createFromOptions(fileset, {
     baseOptions: { modelAssetPath: MODEL_PATH, delegate },
     runningMode: "VIDEO",
-    numHands: 2,
-    minHandDetectionConfidence: 0.45,
-    minHandPresenceConfidence: 0.45,
-    minTrackingConfidence: 0.42,
+    numHands: 4,
+    minHandDetectionConfidence: 0.18,
+    minHandPresenceConfidence: 0.18,
+    minTrackingConfidence: 0.18,
   });
 }
 

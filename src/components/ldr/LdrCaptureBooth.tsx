@@ -536,8 +536,9 @@ export default function LdrCaptureBooth({
               st.peaceMiss += 1;
               st.peaceStreak = 0;
             }
-            if (!st.peaceOn && st.peaceStreak >= 2) st.peaceOn = true;
-            if (st.peaceOn && st.peaceMiss >= 4) st.peaceOn = false;
+            if (!st.peaceOn && st.peaceStreak >= 1) st.peaceOn = true;
+            if (st.peaceOn && st.peaceMiss >= 6) st.peaceOn = false;
+            if (st.peaceOn) st.gesture = "peace";
 
             if (cfg.peaceAction === "shutter" && st.peaceOn) {
               if (st.holdStart === 0) st.holdStart = now;
@@ -589,7 +590,7 @@ export default function LdrCaptureBooth({
         cfg.gestureEnabled && cfg.peaceAction === "blur" && st.peaceOn ? cfg.blurIntensity : 0;
       const targetBokeh =
         cfg.gestureEnabled && cfg.peaceAction === "bokeh" && st.peaceOn ? cfg.blurIntensity : 0;
-      const lerpFactor = 1 - Math.exp(-dt * 11);
+      const lerpFactor = 1 - Math.exp(-dt * 18);
       liveBlurRef.current += (targetBlur - liveBlurRef.current) * lerpFactor;
       liveBokehRef.current += (targetBokeh - liveBokehRef.current) * lerpFactor;
       if (Math.abs(targetBlur - liveBlurRef.current) < 0.4) liveBlurRef.current = targetBlur;

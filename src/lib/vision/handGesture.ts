@@ -12,10 +12,10 @@ export interface LandmarkPoint {
 export type Landmarks = readonly LandmarkPoint[];
 
 export const FINGER_IDX = {
-  index: { tip: 8, pip: 6, mcp: 5 },
-  middle: { tip: 12, pip: 10, mcp: 9 },
-  ring: { tip: 16, pip: 14, mcp: 13 },
-  pinky: { tip: 20, pip: 18, mcp: 17 },
+  index: { tip: 8, dip: 7, pip: 6, mcp: 5 },
+  middle: { tip: 12, dip: 11, pip: 10, mcp: 9 },
+  ring: { tip: 16, dip: 15, pip: 14, mcp: 13 },
+  pinky: { tip: 20, dip: 19, pip: 18, mcp: 17 },
 } as const;
 
 export const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
@@ -34,8 +34,30 @@ function dist(a: LandmarkPoint, b: LandmarkPoint): number {
 }
 
 /**
- * Radial + upright finger extension check.
- * Works whether the hand is held straight up, tilted, or sideways (cheek V-pose).
+ * Wrist-independent bone-chain straightness ratio in [0..1].
+ * Straight finger: ~0.82..1.0. Curled/bent finger: ~0.15..0.72.
+ * Works at any 360-degree angle and even when the wrist is clipped at the bottom of the frame.
+ */
+function fingerStraightness(
+  landmarks: Landmarks,
+  mcpIdx: number,
+  pipIdx: number,
+  dipIdx: number,
+  tipIdx: number,
+): number {
+  const mcp = landmarks[mcpIdx];
+  const pip = landmarks[pipIdx];
+  const dip = landmarks[dipIdx];
+  const tip = landmarks[tipIdx];
+  if (!mcp || !pip || !dip || !tip) return 0;
+  const chain = dist(mcp, pip) + dist(pip, dip) + dist(dip, tip);
+  if (chain < 1e-5) return 0;
+  return dist(tip, mcp) / chain;
+}
+
+/**
+ * Radial + bone-chain finger extension check.
+ * Works whether the hand is held straight up, low near the frame edge, tilted, or sideways.
  */
 export function isFingerExtended(
   landmarks: Landmarks,
@@ -47,7 +69,18 @@ export function isFingerExtended(
   const tip = landmarks[tipIdx];
   const pip = landmarks[pipIdx];
   const mcp = landmarks[mcpIdx];
+  const dip = landmarks[tipIdx - 1];
   if (!tip || !pip || !mcp) return false;
+
+  if (dip) {
+    const straight = fingerStraightness(landmarks, mcpIdx, pipIdx, tipIdx - 1, tipIdx);
+    if (straight >= 0.78) {
+      if (!wrist) return true;
+      return dist(tip, wrist) > dist(mcp, wrist) * 1.02;
+    }
+    if (straight < 0.62) return false;
+  }
+
   if (!wrist) return tip.y < pip.y;
 
   const dTipWrist = dist(tip, wrist);
@@ -56,17 +89,11 @@ export function isFingerExtended(
   const dTipMcp = dist(tip, mcp);
   const dPipMcp = Math.max(1e-4, dist(pip, mcp));
 
-  const radialExtended =
-    dTipWrist > dPipWrist * 1.06 &&
-    dPipWrist > dMcpWrist * 0.94 &&
-    dTipMcp > dPipMcp * 1.2;
-
-  const uprightExtended =
-    tip.y < pip.y - 0.015 &&
-    pip.y < mcp.y + 0.025 &&
-    dTipWrist > dMcpWrist * 1.05;
-
-  return radialExtended || uprightExtended;
+  return (
+    dTipWrist > dPipWrist * 1.05 &&
+    dPipWrist > dMcpWrist * 0.92 &&
+    dTipMcp > dPipMcp * 1.22
+  );
 }
 
 /**
@@ -109,36 +136,48 @@ function fingerStates(landmarks: Landmarks) {
 }
 
 /**
- * Peace / V-sign gesture: index and middle clearly extended while ring and pinky are curled.
- * Accepts natural Peace poses whether the thumb is folded across the palm or resting gently beside the index base.
+ * Peace / V-sign gesture: index and middle clearly extended while ring and pinky are more curled/shorter.
+ * Tolerant to casual Peace poses anywhere in frame (side, chin/shoulder level, far 2-person distance,
+ * tilted cheek pose, relaxed thumb, or slight tendon-coupled ring finger lift).
  */
 export function isPeaceGesture(landmarks: Landmarks): boolean {
   if (landmarks.length < 21) return false;
-  const s = fingerStates(landmarks);
-  if (!s.index || !s.middle || s.ring || s.pinky) return false;
+  const f = FINGER_IDX;
+
+  const idxStraight = fingerStraightness(landmarks, f.index.mcp, f.index.pip, f.index.dip, f.index.tip);
+  const midStraight = fingerStraightness(landmarks, f.middle.mcp, f.middle.pip, f.middle.dip, f.middle.tip);
+  const ringStraight = fingerStraightness(landmarks, f.ring.mcp, f.ring.pip, f.ring.dip, f.ring.tip);
+  const pnkStraight = fingerStraightness(landmarks, f.pinky.mcp, f.pinky.pip, f.pinky.dip, f.pinky.tip);
+
+  // Both index & middle must be genuinely straightened
+  if (idxStraight < 0.7 || midStraight < 0.7) return false;
+
+  const idxReach = dist(landmarks[f.index.tip], landmarks[f.index.mcp]);
+  const midReach = dist(landmarks[f.middle.tip], landmarks[f.middle.mcp]);
+  const ringReach = dist(landmarks[f.ring.tip], landmarks[f.ring.mcp]);
+  const pnkReach = dist(landmarks[f.pinky.tip], landmarks[f.pinky.mcp]);
+  const minUpReach = Math.min(idxReach, midReach);
 
   const wrist = landmarks[0];
-  const indexTip = landmarks[FINGER_IDX.index.tip];
-  const middleTip = landmarks[FINGER_IDX.middle.tip];
-  const ringTip = landmarks[FINGER_IDX.ring.tip];
-  const pinkyTip = landmarks[FINGER_IDX.pinky.tip];
-  if (!wrist || !indexTip || !middleTip || !ringTip || !pinkyTip) return true;
+  const minUpWrist = wrist
+    ? Math.min(dist(landmarks[f.index.tip], wrist), dist(landmarks[f.middle.tip], wrist))
+    : minUpReach;
 
-  const minUp = Math.min(dist(indexTip, wrist), dist(middleTip, wrist));
-  const maxDown = Math.max(dist(ringTip, wrist), dist(pinkyTip, wrist));
-  if (minUp <= maxDown * 1.1) return false;
+  const ringFolded =
+    ringStraight < 0.79 ||
+    ringReach < minUpReach * 0.72 ||
+    (wrist ? dist(landmarks[f.ring.tip], wrist) < minUpWrist * 0.87 : false);
 
-  // Reject only if thumb is splayed out wider than an open palm ("3" count)
-  const thumbTip = landmarks[4];
-  const indexMcp = landmarks[5];
-  const pinkyMcp = landmarks[17];
-  if (thumbTip && indexMcp && pinkyMcp) {
-    const palmWidth = Math.max(1e-4, dist(indexMcp, pinkyMcp));
-    const splayedWide =
-      dist(thumbTip, pinkyMcp) > palmWidth * 1.75 &&
-      dist(thumbTip, indexMcp) > palmWidth * 0.95;
-    if (splayedWide) return false;
-  }
+  const pinkyFolded =
+    pnkStraight < 0.79 ||
+    pnkReach < minUpReach * 0.7 ||
+    (wrist ? dist(landmarks[f.pinky.tip], wrist) < minUpWrist * 0.85 : false);
+
+  if (!ringFolded || !pinkyFolded) return false;
+
+  // Reject an open 4/5-finger palm where ring & pinky are both nearly as straight & long as index/middle
+  if (ringStraight >= 0.84 && ringReach >= minUpReach * 0.78) return false;
+  if (pnkStraight >= 0.84 && pnkReach >= minUpReach * 0.74) return false;
 
   return true;
 }

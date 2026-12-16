@@ -125,8 +125,9 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
         st.peaceMiss += 1;
         st.peaceStreak = 0;
       }
-      if (!st.peaceOn && st.peaceStreak >= 2) st.peaceOn = true;
-      if (st.peaceOn && st.peaceMiss >= 4) st.peaceOn = false;
+      if (!st.peaceOn && st.peaceStreak >= 1) st.peaceOn = true;
+      if (st.peaceOn && st.peaceMiss >= 6) st.peaceOn = false;
+      if (st.peaceOn) st.gesture = "peace";
 
       // Hands-free shutter: hold Peace for 1.5s
       if (g.peaceMode === "shutter" && st.peaceOn) {
@@ -218,7 +219,7 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
       // Smooth blur transition
       const g = s.gesture;
       const target = g.enabled && g.peaceMode === "blur" && st.peaceOn ? g.blurIntensity : 0;
-      const k = 1 - Math.exp(-dt * 12);
+      const k = 1 - Math.exp(-dt * 18);
       let cur = blurRef.current + (target - blurRef.current) * k;
       if (Math.abs(target - cur) < 0.4) cur = target;
       blurRef.current = cur;
