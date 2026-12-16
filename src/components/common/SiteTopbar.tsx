@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Camera, LogOut, Menu, Shield, X } from "lucide-react";
+import { useViewer } from "@/hooks/useViewer";
+
+export default function SiteTopbar() {
+  const pathname = usePathname();
+  const { viewer, loading, logout } = useViewer();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
+
+  const navItems = [
+    { href: "/studio", label: "Solo Booth" },
+    { href: "/ldr/create", label: "Draft LDR" },
+    { href: "/pricing", label: "Harga & Pro" },
+  ];
+
+  const tierLabel =
+    viewer.tier === "admin"
+      ? "Admin"
+      : viewer.tier === "pro"
+        ? "Pro"
+        : viewer.tier === "free"
+          ? "Free"
+          : null;
+
+  return (
+    <header className="border-b border-slate-300 bg-white">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+        <Link
+          href="/"
+          className="inline-flex min-h-11 items-center gap-2.5 text-lg font-extrabold tracking-tight text-slate-900"
+        >
+          <span
+            aria-hidden="true"
+            className="grid h-9 w-9 place-items-center rounded-xl bg-slate-900 text-white"
+          >
+            <Camera size={17} />
+          </span>
+          <span>FotoKita</span>
+        </Link>
+
+        <nav aria-label="Navigasi utama" className="hidden items-center gap-1 md:flex">
+          {navItems.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center rounded-xl px-3.5 text-sm font-bold transition ${
+                  active
+                    ? "bg-sky-50 text-sky-800 ring-1 ring-sky-200"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+          {viewer.isAdmin && (
+            <Link
+              href="/admin"
+              aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition ${
+                pathname.startsWith("/admin")
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Shield size={15} aria-hidden="true" />
+              <span>Admin</span>
+            </Link>
+          )}
+        </nav>
+
+        <div className="hidden items-center gap-2.5 md:flex">
+          {loading ? (
+            <span className="text-sm font-semibold text-slate-600">Memuat akun...</span>
+          ) : viewer.user ? (
+            <>
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+                <span className="max-w-[170px] truncate">{viewer.user.email}</span>
+                {tierLabel && (
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${
+                      viewer.tier === "pro" || viewer.tier === "admin"
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-slate-200 text-slate-800"
+                    }`}
+                  >
+                    {tierLabel}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-600 bg-white px-3.5 text-sm font-bold text-slate-900 transition hover:bg-slate-100 active:bg-slate-200"
+              >
+                <LogOut size={15} aria-hidden="true" />
+                <span>Keluar</span>
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 items-center rounded-xl bg-sky-700 px-4 text-sm font-bold text-white transition hover:bg-sky-800 active:bg-sky-900"
+            >
+              Masuk / Daftar
+            </Link>
+          )}
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-site-menu"
+          onClick={() => setMobileOpen((v) => !v)}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-white px-3 text-sm font-bold text-slate-900 md:hidden"
+        >
+          {mobileOpen ? (
+            <X size={18} aria-hidden="true" />
+          ) : (
+            <Menu size={18} aria-hidden="true" />
+          )}
+          <span>Menu</span>
+        </button>
+      </div>
+
+      {mobileOpen && (
+        <div
+          id="mobile-site-menu"
+          className="border-t border-slate-200 bg-white px-4 py-3 md:hidden"
+        >
+          <nav aria-label="Navigasi mobile" className="flex flex-col gap-1.5">
+            {navItems.map((item) => {
+              const active = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex min-h-11 items-center rounded-xl px-3.5 text-sm font-bold ${
+                    active ? "bg-sky-50 text-sky-800" : "text-slate-800 hover:bg-slate-100"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+            {viewer.isAdmin && (
+              <Link
+                href="/admin"
+                onClick={() => setMobileOpen(false)}
+                className="flex min-h-11 items-center gap-2 rounded-xl px-3.5 text-sm font-bold text-slate-800 hover:bg-slate-100"
+              >
+                <Shield size={16} aria-hidden="true" />
+                <span>Admin Dashboard</span>
+              </Link>
+            )}
+            <div className="mt-2 border-t border-slate-200 pt-2">
+              {viewer.user ? (
+                <div className="flex flex-col gap-2">
+                  <p className="px-2 text-xs font-bold text-slate-700">
+                    Masuk sebagai {viewer.user.email} ({tierLabel})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      void logout();
+                    }}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800"
+                  >
+                    <LogOut size={15} aria-hidden="true" />
+                    <span>Keluar Akun</span>
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex min-h-11 w-full items-center justify-center rounded-xl bg-sky-700 text-sm font-bold text-white"
+                >
+                  Masuk / Daftar Akun
+                </Link>
+              )}
+            </div>
+          </nav>
+        </div>
+      )}
+    </header>
+  );
+}
