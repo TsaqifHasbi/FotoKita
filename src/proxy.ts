@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import {
   getProfileById,
   getSupabaseServiceAdmin,
+  isConfiguredAdminEmail,
   isSupabaseAuthConfigured,
   LOCAL_SESSION_COOKIE,
   verifyLocalSessionToken,
@@ -65,7 +66,20 @@ export async function proxy(request: NextRequest) {
       .eq("id", user.id)
       .maybeSingle();
 
-    if (!profile || profile.role !== "admin") {
+    let effectiveRole = profile?.role ?? null;
+    if (
+      effectiveRole !== "admin" &&
+      sbAdmin &&
+      isConfiguredAdminEmail(user.email ?? "")
+    ) {
+      await sbAdmin
+        .from("profiles")
+        .update({ role: "admin" })
+        .eq("id", user.id);
+      effectiveRole = "admin";
+    }
+
+    if (effectiveRole !== "admin") {
       const deniedUrl = new URL("/pricing", request.url);
       deniedUrl.searchParams.set("denied", "admin");
       return NextResponse.redirect(deniedUrl);

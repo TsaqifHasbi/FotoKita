@@ -70,6 +70,8 @@ export default function CameraStage({ videoRef, camera, actionExtra, statusLine 
   const thumbProgress = useTelemetryStore((s) => s.thumbProgress);
   const blurNow = useTelemetryStore((s) => s.blurNow);
   const visionStatus = useTelemetryStore((s) => s.visionStatus);
+  const detectedGesture = useTelemetryStore((s) => s.gesture);
+  const handCount = useTelemetryStore((s) => s.handCount);
 
   const slotRect = LAYOUTS[layoutId].slots[Math.min(activeSlotIndex, slotCount - 1)];
   const ratio = slotRect.w / slotRect.h;
@@ -282,6 +284,16 @@ export default function CameraStage({ videoRef, camera, actionExtra, statusLine 
           <span className="rounded-md bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-white tabular-nums">
             Slot {Math.min(activeSlotIndex, slotCount - 1) + 1}/{slotCount}
           </span>
+          {gestureEnabled && visionStatus === "ready" && detectedGesture === "peace" && (
+            <span className="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-bold text-white">
+              Peace terdeteksi
+            </span>
+          )}
+          {gestureEnabled && visionStatus === "ready" && detectedGesture !== "peace" && (
+            <span className="rounded-md bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-white">
+              {handCount > 0 ? "Tangan terdeteksi · buat Peace" : "Gesture aktif · tunjukkan Peace"}
+            </span>
+          )}
           {gestureEnabled && blurNow > 3 && (
             <span className="rounded-md bg-sky-800 px-2.5 py-1 text-xs font-bold text-white">FotoKitaBlur aktif</span>
           )}

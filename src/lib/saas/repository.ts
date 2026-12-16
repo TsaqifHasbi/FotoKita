@@ -164,7 +164,7 @@ export function verifyLocalSessionToken(token: string | undefined | null): strin
   return userId;
 }
 
-function isConfiguredAdminEmail(email: string): boolean {
+export function isConfiguredAdminEmail(email: string): boolean {
   const raw = process.env.ADMIN_EMAILS ?? "";
   const list = raw
     .split(",")
@@ -227,6 +227,21 @@ export async function getServerViewer(): Promise<ViewerEntitlements> {
             .select("*")
             .single();
           profile = (created as ProfileRecord | null) ?? null;
+        } else if (
+          profile.role !== "admin" &&
+          isConfiguredAdminEmail(user.email ?? profile.email ?? "")
+        ) {
+          const { data: promoted } = await sbAdmin
+            .from("profiles")
+            .update({ role: "admin" })
+            .eq("id", user.id)
+            .select("*")
+            .single();
+          if (promoted) {
+            profile = promoted as ProfileRecord;
+          } else {
+            profile = { ...profile, role: "admin" };
+          }
         }
       } else {
         const { data } = await authClient

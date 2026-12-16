@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Camera, PenLine, SlidersHorizontal } from "lucide-react";
+import { Camera, Hand, PenLine, SlidersHorizontal } from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
 import StudioPopover from "@/components/common/StudioPopover";
 import CameraStage from "@/components/studio/CameraStage";
@@ -35,6 +35,7 @@ export default function StudioClient() {
   const captureMode = usePhotoboothStore((s) => s.captureMode);
   const filterId = usePhotoboothStore((s) => s.filterId);
   const gestureEnabled = usePhotoboothStore((s) => s.gesture.enabled);
+  const setGesture = usePhotoboothStore((s) => s.setGesture);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("kamera");
@@ -112,21 +113,36 @@ export default function StudioClient() {
                   camera={camera}
                   statusLine={statusLine}
                   actionExtra={
-                    <button
-                      ref={settingsBtnRef}
-                      type="button"
-                      aria-expanded={settingsOpen}
-                      aria-controls="studio-settings-popup"
-                      onClick={() => setSettingsOpen((open) => !open)}
-                      className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold transition ${
-                        settingsOpen
-                          ? "border-slate-900 bg-slate-900 text-white"
-                          : "border-slate-600 bg-white text-slate-900 hover:bg-slate-100 active:bg-slate-200"
-                      }`}
-                    >
-                      <SlidersHorizontal size={16} aria-hidden="true" />
-                      <span>Pengaturan</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        aria-pressed={gestureEnabled}
+                        onClick={() => setGesture({ enabled: !gestureEnabled })}
+                        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold transition ${
+                          gestureEnabled
+                            ? "border-sky-800 bg-sky-700 text-white hover:bg-sky-800"
+                            : "border-slate-600 bg-white text-slate-900 hover:bg-slate-100 active:bg-slate-200"
+                        }`}
+                      >
+                        <Hand size={16} aria-hidden="true" />
+                        <span>{gestureEnabled ? "Gesture: Aktif" : "Gesture Magic"}</span>
+                      </button>
+                      <button
+                        ref={settingsBtnRef}
+                        type="button"
+                        aria-expanded={settingsOpen}
+                        aria-controls="studio-settings-popup"
+                        onClick={() => setSettingsOpen((open) => !open)}
+                        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-bold transition ${
+                          settingsOpen
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-slate-600 bg-white text-slate-900 hover:bg-slate-100 active:bg-slate-200"
+                        }`}
+                      >
+                        <SlidersHorizontal size={16} aria-hidden="true" />
+                        <span>Pengaturan</span>
+                      </button>
+                    </>
                   }
                 />
               </div>

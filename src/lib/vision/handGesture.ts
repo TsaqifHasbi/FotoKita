@@ -29,27 +29,72 @@ export const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
 
 const FINGERTIPS = new Set([4, 8, 12, 16, 20]);
 
-/** `tip.y < pip.y`: finger is pointing up. */
+function dist(a: LandmarkPoint, b: LandmarkPoint): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/**
+ * Radial + upright finger extension check.
+ * Works whether the hand is held straight up, tilted, or sideways (cheek V-pose).
+ */
 export function isFingerExtended(
   landmarks: Landmarks,
   tipIdx: number,
   pipIdx: number,
   mcpIdx: number,
 ): boolean {
+  const wrist = landmarks[0];
   const tip = landmarks[tipIdx];
   const pip = landmarks[pipIdx];
   const mcp = landmarks[mcpIdx];
   if (!tip || !pip || !mcp) return false;
-  return tip.y < pip.y;
+  if (!wrist) return tip.y < pip.y;
+
+  const dTipWrist = dist(tip, wrist);
+  const dPipWrist = dist(pip, wrist);
+  const dMcpWrist = dist(mcp, wrist);
+  const dTipMcp = dist(tip, mcp);
+  const dPipMcp = Math.max(1e-4, dist(pip, mcp));
+
+  const radialExtended =
+    dTipWrist > dPipWrist * 1.06 &&
+    dPipWrist > dMcpWrist * 0.94 &&
+    dTipMcp > dPipMcp * 1.2;
+
+  const uprightExtended =
+    tip.y < pip.y - 0.015 &&
+    pip.y < mcp.y + 0.025 &&
+    dTipWrist > dMcpWrist * 1.05;
+
+  return radialExtended || uprightExtended;
 }
 
-/** `|tip.x - mcp.x| > |ip.x - mcp.x|`: thumb is stretched sideways. */
+/**
+ * True only when the thumb is stretched OUTWARD away from the palm.
+ * Prevents false positives when the thumb folds INWARD across the palm during a Peace sign.
+ */
 export function isThumbExtended(landmarks: Landmarks): boolean {
   const tip = landmarks[4];
   const ip = landmarks[3];
   const mcp = landmarks[2];
+  const indexMcp = landmarks[5];
+  const pinkyMcp = landmarks[17];
   if (!tip || !ip || !mcp) return false;
-  return Math.abs(tip.x - mcp.x) > Math.abs(ip.x - mcp.x);
+  if (!indexMcp || !pinkyMcp) {
+    return Math.abs(tip.x - mcp.x) > Math.abs(ip.x - mcp.x);
+  }
+
+  const palmWidth = Math.max(1e-4, dist(indexMcp, pinkyMcp));
+  const dTipPinky = dist(tip, pinkyMcp);
+  const dIpPinky = dist(ip, pinkyMcp);
+  const dMcpPinky = dist(mcp, pinkyMcp);
+  const dTipIndex = dist(tip, indexMcp);
+
+  return (
+    dTipPinky > dIpPinky * 1.08 &&
+    dTipPinky > dMcpPinky * 1.12 &&
+    dTipIndex > palmWidth * 0.62
+  );
 }
 
 function fingerStates(landmarks: Landmarks) {
@@ -63,11 +108,39 @@ function fingerStates(landmarks: Landmarks) {
   };
 }
 
-/** Peace gesture: index and middle up; ring, pinky and thumb folded. */
+/**
+ * Peace / V-sign gesture: index and middle clearly extended while ring and pinky are curled.
+ * Accepts natural Peace poses whether the thumb is folded across the palm or resting gently beside the index base.
+ */
 export function isPeaceGesture(landmarks: Landmarks): boolean {
   if (landmarks.length < 21) return false;
   const s = fingerStates(landmarks);
-  return s.index && s.middle && !s.ring && !s.pinky && !s.thumb;
+  if (!s.index || !s.middle || s.ring || s.pinky) return false;
+
+  const wrist = landmarks[0];
+  const indexTip = landmarks[FINGER_IDX.index.tip];
+  const middleTip = landmarks[FINGER_IDX.middle.tip];
+  const ringTip = landmarks[FINGER_IDX.ring.tip];
+  const pinkyTip = landmarks[FINGER_IDX.pinky.tip];
+  if (!wrist || !indexTip || !middleTip || !ringTip || !pinkyTip) return true;
+
+  const minUp = Math.min(dist(indexTip, wrist), dist(middleTip, wrist));
+  const maxDown = Math.max(dist(ringTip, wrist), dist(pinkyTip, wrist));
+  if (minUp <= maxDown * 1.1) return false;
+
+  // Reject only if thumb is splayed out wider than an open palm ("3" count)
+  const thumbTip = landmarks[4];
+  const indexMcp = landmarks[5];
+  const pinkyMcp = landmarks[17];
+  if (thumbTip && indexMcp && pinkyMcp) {
+    const palmWidth = Math.max(1e-4, dist(indexMcp, pinkyMcp));
+    const splayedWide =
+      dist(thumbTip, pinkyMcp) > palmWidth * 1.75 &&
+      dist(thumbTip, indexMcp) > palmWidth * 0.95;
+    if (splayedWide) return false;
+  }
+
+  return true;
 }
 
 /** Open palm: all four fingers and the thumb extended. */
@@ -75,10 +148,6 @@ export function isOpenPalm(landmarks: Landmarks): boolean {
   if (landmarks.length < 21) return false;
   const s = fingerStates(landmarks);
   return s.index && s.middle && s.ring && s.pinky && s.thumb;
-}
-
-function dist(a: LandmarkPoint, b: LandmarkPoint): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 /** Finger curled into the palm: tip is not farther from the wrist than the PIP joint. */
