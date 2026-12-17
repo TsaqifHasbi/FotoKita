@@ -499,9 +499,25 @@ export async function downloadLdrCompositePng(
     { ...opts, renderStickersInCanvas: true },
     EXPORT_SCALE,
   );
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/png"),
-  );
+  let blob: Blob | null = null;
+  try {
+    blob = await new Promise<Blob | null>((resolve, reject) => {
+      try {
+        canvas.toBlob(resolve, "image/png");
+      } catch (err) {
+        reject(err);
+      }
+    });
+  } catch (err) {
+    canvas.width = 0;
+    canvas.height = 0;
+    if (err instanceof Error && err.name === "SecurityError") {
+      throw new Error(
+        "Browser memblokir ekspor gambar lintas domain. Coba muat ulang halaman dan ulangi unduh PNG.",
+      );
+    }
+    throw err;
+  }
   canvas.width = 0;
   canvas.height = 0;
   if (!blob) throw new Error("Gagal mengekspor PNG HD.");

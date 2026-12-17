@@ -276,7 +276,25 @@ export async function renderStrip(
 export async function downloadStripPng(opts: StripOptions): Promise<void> {
   const canvas = document.createElement("canvas");
   await renderStrip(canvas, { ...opts, showPlaceholders: false }, EXPORT_SCALE);
-  const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  let blob: Blob | null = null;
+  try {
+    blob = await new Promise<Blob | null>((resolve, reject) => {
+      try {
+        canvas.toBlob(resolve, "image/png");
+      } catch (err) {
+        reject(err);
+      }
+    });
+  } catch (err) {
+    canvas.width = 0;
+    canvas.height = 0;
+    if (err instanceof Error && err.name === "SecurityError") {
+      throw new Error(
+        "Browser memblokir ekspor gambar lintas domain. Coba muat ulang halaman dan ulangi unduh PNG.",
+      );
+    }
+    throw err;
+  }
   canvas.width = 0;
   canvas.height = 0;
   if (!blob) throw new Error("Gagal membuat PNG");

@@ -283,15 +283,53 @@ export function stickerDataUri(id: string): string {
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
 
+function isHttpUrl(url: string): boolean {
+  return url.startsWith("http://") || url.startsWith("https://");
+}
+
+function loadImgTag(src: string, useCors: boolean): Promise<HTMLImageElement> {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    if (useCors) {
+      img.crossOrigin = "anonymous";
+    }
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Gagal memuat gambar."));
+    img.src = src;
+  });
+}
+
+async function fetchAsUntaintedImage(url: string): Promise<HTMLImageElement> {
+  const res = await fetch(url, { mode: "cors", cache: "no-store" });
+  if (!res.ok) throw new Error("Gagal mengunduh gambar.");
+  const blob = await res.blob();
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    return await loadImgTag(objUrl, false);
+  } catch (err) {
+    URL.revokeObjectURL(objUrl);
+    throw err;
+  }
+}
+
 export function loadImage(url: string): Promise<HTMLImageElement> {
   const cached = imageCache.get(url);
   if (cached) return cached;
-  const p = new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Gagal memuat gambar"));
-    img.src = url;
-  });
+
+  const p = (async () => {
+    if (!isHttpUrl(url)) {
+      // Relative same-origin paths (/clubs/...), data:, and blob: URLs are untainted natively
+      return loadImgTag(url, false);
+    }
+
+    try {
+      return await loadImgTag(url, true);
+    } catch {
+      // Retry via CORS fetch -> same-origin blob: URL if cached non-CORS entry blocked <img>
+      return fetchAsUntaintedImage(url);
+    }
+  })();
+
   imageCache.set(url, p);
   p.catch(() => imageCache.delete(url));
   return p;

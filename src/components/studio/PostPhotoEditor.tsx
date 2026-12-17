@@ -728,6 +728,7 @@ export default function PostPhotoEditor() {
                         <img
                           src={af.file_url}
                           alt={af.name}
+                          crossOrigin="anonymous"
                           width={64}
                           height={64}
                           className="h-12 w-full rounded-lg object-contain"
@@ -903,6 +904,7 @@ export default function PostPhotoEditor() {
                         <img
                           src={cs.file_url}
                           alt={cs.name}
+                          crossOrigin="anonymous"
                           width={64}
                           height={64}
                           className="h-full w-full object-contain"

@@ -139,7 +139,14 @@ export async function exportLiveMoment(input: LiveMomentExportInput): Promise<vo
   }
 
   const supportedMime = pickWebmMime();
-  const stream = canvas.captureStream(30);
+  let stream: MediaStream;
+  try {
+    stream = canvas.captureStream(30);
+  } catch {
+    canvas.width = 0;
+    canvas.height = 0;
+    return exportLiveMoment({ ...input, format: "gif" });
+  }
   const recorder = supportedMime
     ? new MediaRecorder(stream, { mimeType: supportedMime, videoBitsPerSecond: 2_500_000 })
     : new MediaRecorder(stream);
@@ -238,7 +245,16 @@ export async function exportStripCycleMoment(input: StripCycleExportInput): Prom
   }
 
   const supportedMime = pickWebmMime();
-  const stream = workCanvas.captureStream(30);
+  let stream: MediaStream;
+  try {
+    stream = workCanvas.captureStream(30);
+  } catch {
+    const blob = encodeAnimatedGif89a(stepBitmaps, input.delayMs ?? 480);
+    workCanvas.width = 0;
+    workCanvas.height = 0;
+    triggerDownload(blob, `${input.filenameBase}-strip-cycle.gif`);
+    return;
+  }
   const recorder = supportedMime
     ? new MediaRecorder(stream, { mimeType: supportedMime, videoBitsPerSecond: 2_800_000 })
     : new MediaRecorder(stream);

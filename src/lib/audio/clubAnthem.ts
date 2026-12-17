@@ -270,34 +270,48 @@ export function stopClubAnthem(): void {
   activeNodes.clear();
 }
 
+function playSynthesizedAnthem(id: ClubAnthemId, score: AnthemScore): boolean {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return false;
+    activeAnthemId = id;
+
+    const queueLoop = () => {
+      if (activeAnthemId !== id || !audioCtx) return;
+      const phraseSec = schedulePhrase(audioCtx, score);
+      loopTimer = window.setTimeout(queueLoop, Math.round((phraseSec + 0.25) * 1000));
+    };
+
+    queueLoop();
+    return true;
+  } catch {
+    stopClubAnthem();
+    return false;
+  }
+}
+
 export function playClubAnthem(id: ClubAnthemId): boolean {
   stopClubAnthem();
   const score = SCORES[id];
 
   if (score.audioUrl && typeof Audio !== "undefined") {
-    const el = new Audio(score.audioUrl);
-    el.loop = true;
-    el.volume = 0.78;
-    activeAudioEl = el;
-    activeAnthemId = id;
-    void el.play().catch(() => {
-      if (activeAudioEl === el) {
-        stopClubAnthem();
-      }
-    });
-    return true;
+    try {
+      const el = new Audio(score.audioUrl);
+      el.loop = true;
+      el.volume = 0.78;
+      activeAudioEl = el;
+      activeAnthemId = id;
+      void el.play().catch(() => {
+        if (activeAudioEl === el) {
+          activeAudioEl = null;
+          playSynthesizedAnthem(id, score);
+        }
+      });
+      return true;
+    } catch {
+      activeAudioEl = null;
+    }
   }
 
-  const ctx = getAudioContext();
-  if (!ctx) return false;
-  activeAnthemId = id;
-
-  const queueLoop = () => {
-    if (activeAnthemId !== id || !audioCtx) return;
-    const phraseSec = schedulePhrase(audioCtx, score);
-    loopTimer = window.setTimeout(queueLoop, Math.round((phraseSec + 0.25) * 1000));
-  };
-
-  queueLoop();
-  return true;
+  return playSynthesizedAnthem(id, score);
 }

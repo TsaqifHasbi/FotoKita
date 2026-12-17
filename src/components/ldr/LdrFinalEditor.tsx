@@ -515,6 +515,7 @@ export default function LdrFinalEditor({
                     <img
                       src={stickerDataUri(st.stickerId)}
                       alt=""
+                      crossOrigin={st.stickerId.startsWith("http") ? "anonymous" : undefined}
                       draggable={false}
                       className="pointer-events-none h-full w-full"
                     />
