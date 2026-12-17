@@ -41,6 +41,21 @@ export async function POST(request: Request) {
         },
       });
       if (error) {
+        const msg = error.message.toLowerCase();
+        if (
+          error.status === 429 ||
+          msg.includes("rate limit") ||
+          msg.includes("security purposes") ||
+          msg.includes("too many")
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                "Batas pengiriman email verifikasi sementara tercapai. Tunggu beberapa menit, gunakan Lanjutkan dengan Google, atau matikan Confirm Email di pengaturan Supabase.",
+            },
+            { status: 429 },
+          );
+        }
         return NextResponse.json({ error: error.message }, { status: 400 });
       }
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {

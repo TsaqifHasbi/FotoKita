@@ -5,4 +5,9 @@ next-env.d.ts
 *.tsbuildinfo
 .env*.local
 .local-ldr-storage
+.agents
+.claude
+.codex
+.gemini
+.hermes
 
