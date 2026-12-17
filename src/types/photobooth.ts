@@ -52,7 +52,17 @@ export interface PlacedSticker {
   rotation: number;
 }
 
-export type PeaceMode = "blur" | "shutter";
+export type PeaceMode = "facetime" | "blur" | "shutter";
+
+export type FaceTimeReactionId =
+  | "hearts"
+  | "thumbs-up"
+  | "thumbs-down"
+  | "balloons"
+  | "rain"
+  | "confetti"
+  | "fireworks"
+  | "lasers";
 
 export type FrameType = "solid" | "gradient" | "pattern";
 
@@ -64,6 +74,9 @@ export interface FrameStyle {
   /** Optional custom background & motif colors when type === "pattern" (non-club). */
   patternBg?: string;
   patternFg?: string;
+  /** Optional logo size (px) & spacing (px) when type === "pattern" (club/hero themes). */
+  patternLogoSize?: number;
+  patternLogoSpacing?: number;
   customOverlayUrl: string | null;
   customOverlayLayer: "above" | "below";
 }
@@ -71,6 +84,7 @@ export interface FrameStyle {
 export interface GestureSettings {
   enabled: boolean;
   peaceMode: PeaceMode;
+  facetimeReactions: boolean;
   blurIntensity: number;
   showSkeleton: boolean;
   extraGesturesEnabled: boolean;

@@ -33,6 +33,11 @@ import { closeAudioEngine, playShutter, playTick, unlockAudio } from "@/lib/audi
 import { computeObjectCoverSourceRect } from "@/lib/canvas/cropMath";
 import { FILTER_MAP, FILTERS } from "@/lib/canvas/filters";
 import { disposeBlurBuffers } from "@/lib/canvas/gaussianBlur";
+import {
+  FACETIME_REACTIONS,
+  FaceTimeGestureTracker,
+  ldrReactionEngine,
+} from "@/lib/canvas/facetimeReactions";
 import { LAYOUTS } from "@/lib/canvas/layouts";
 import {
   defaultSlotTransform,
@@ -149,7 +154,7 @@ export default function LdrCaptureBooth({
   const [segDelegate, setSegDelegate] = useState<"GPU" | "CPU" | null>(null);
 
   const [gestureEnabled, setGestureEnabled] = useState(false);
-  const [peaceAction, setPeaceAction] = useState<LdrPeaceAction>(canUseBokeh ? "bokeh" : "blur");
+  const [peaceAction, setPeaceAction] = useState<LdrPeaceAction>("facetime");
   const [blurIntensity, setBlurIntensity] = useState(68);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [extraGestures, setExtraGestures] = useState(false);
@@ -284,6 +289,7 @@ export default function LdrCaptureBooth({
       disposeSelfieSegmenter();
       disposeHandLandmarker();
       disposeBlurBuffers();
+      ldrReactionEngine.clear();
     };
   }, []);
 
@@ -377,6 +383,20 @@ export default function LdrCaptureBooth({
       tempCanvas.height = Math.round(video.videoHeight * ratio);
       const ctx = tempCanvas.getContext("2d");
       ctx?.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
+    }
+
+    const snapNow = performance.now();
+    if (ldrReactionEngine.hasActive(snapNow)) {
+      const rCtx = tempCanvas.getContext("2d");
+      if (rCtx) {
+        rCtx.save();
+        if (cfg.curTransform.flip) {
+          rCtx.translate(tempCanvas.width, 0);
+          rCtx.scale(-1, 1);
+        }
+        ldrReactionEngine.render(rCtx, tempCanvas.width, tempCanvas.height, snapNow);
+        rCtx.restore();
+      }
     }
 
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -481,6 +501,7 @@ export default function LdrCaptureBooth({
       gesture: "none" as GestureName,
       holdPct: 0,
     };
+    const ftTracker = new FaceTimeGestureTracker();
 
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
@@ -540,6 +561,22 @@ export default function LdrCaptureBooth({
             if (st.peaceOn && st.peaceMiss >= 6) st.peaceOn = false;
             if (st.peaceOn) st.gesture = "peace";
 
+            const triggered = ftTracker.update(
+              analysis,
+              { allowPeaceBalloon: cfg.peaceAction === "facetime" },
+              now,
+            );
+            if (triggered) {
+              const sw = video.videoWidth;
+              const sh = video.videoHeight;
+              const crop = computeObjectCoverSourceRect(sw, sh, cw, ch);
+              const rawAx = (triggered.anchor.x * sw - crop.sx) / crop.sw;
+              const rawAy = (triggered.anchor.y * sh - crop.sy) / crop.sh;
+              const ax = Math.min(0.92, Math.max(0.08, cfg.curTransform.flip ? 1 - rawAx : rawAx));
+              const ay = Math.min(0.88, Math.max(0.12, rawAy));
+              ldrReactionEngine.trigger(triggered.reaction, { x: ax, y: ay }, now);
+            }
+
             if (cfg.peaceAction === "shutter" && st.peaceOn) {
               if (st.holdStart === 0) st.holdStart = now;
               st.holdPct = Math.min(1, (now - st.holdStart) / PEACE_HOLD_MS);
@@ -583,6 +620,7 @@ export default function LdrCaptureBooth({
         st.peaceOn = false;
         st.gesture = "none";
         st.holdPct = 0;
+        ftTracker.reset();
       }
 
       // 3. Smooth FotoKitaBlur & Background Bokeh interpolation
@@ -655,6 +693,8 @@ export default function LdrCaptureBooth({
           contrast: 0,
           showPoseGuideGrid: cfg.showPoseGrid,
         });
+
+        ldrReactionEngine.render(ctx, cw, ch, now);
       }
 
       // 5. Hand Skeleton HUD
@@ -1419,6 +1459,11 @@ export default function LdrCaptureBooth({
                   {(
                     [
                       {
+                        id: "facetime",
+                        label: "Balon & 8 Reaksi FaceTime (iPhone)",
+                        desc: "Peace untuk balon, 2 tangan hati, konfeti, kembang api, hujan, laser",
+                      },
+                      {
                         id: "bokeh",
                         label: canUseBokeh ? "Background Bokeh (Pro)" : "Background Bokeh (Khusus Pro)",
                         desc: "Blur background tema secara halus",
@@ -1488,6 +1533,36 @@ export default function LdrCaptureBooth({
                     />
                     Jempol ganti slot, Kepalan batal
                   </label>
+                </div>
+
+                <div className="space-y-1.5 rounded-xl border border-slate-300 bg-slate-50 p-2.5">
+                  <p className="text-[11px] font-bold text-slate-700">
+                    Coba langsung 8 efek FaceTime
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {FACETIME_REACTIONS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => ldrReactionEngine.trigger(item.id)}
+                        className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-left transition hover:border-sky-600 hover:bg-sky-50 active:bg-sky-100"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: item.accentColor }}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-extrabold text-slate-900">
+                            {item.label}
+                          </span>
+                          <span className="block truncate text-[10px] text-slate-600">
+                            {item.gestureHint}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between rounded-md bg-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-900">

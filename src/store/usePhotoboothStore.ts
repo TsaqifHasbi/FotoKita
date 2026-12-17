@@ -104,7 +104,8 @@ export const usePhotoboothStore = create<PhotoboothState>((set, get) => ({
   ldrMeta: { nameA: "", cityA: "", nameB: "", cityB: "" },
   gesture: {
     enabled: false,
-    peaceMode: "blur",
+    peaceMode: "facetime",
+    facetimeReactions: true,
     blurIntensity: 68,
     showSkeleton: false,
     extraGesturesEnabled: false,

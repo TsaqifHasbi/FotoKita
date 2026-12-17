@@ -64,3 +64,33 @@ export interface AdminMetricsSummary {
   totalActiveLdrDrafts: number;
   totalAssets: number;
 }
+
+export type FrameAnalyticsCategory = "pattern" | "solid" | "gradient" | "custom";
+
+export interface FrameUsageAnalyticsItem {
+  key: string;
+  label: string;
+  category: FrameAnalyticsCategory;
+  categoryLabel: string;
+  count: number;
+  soloCount: number;
+  ldrCount: number;
+  percentage: number;
+  swatchCss: string;
+  logoUrl: string | null;
+  lastUsedAt: string | null;
+}
+
+export interface FrameUsageAnalyticsSummary {
+  totalUses: number;
+  topBorderLabel: string | null;
+  topBorderCount: number;
+  topCategoryLabel: string | null;
+  categoryTotals: Array<{
+    category: FrameAnalyticsCategory;
+    label: string;
+    count: number;
+    percentage: number;
+  }>;
+  items: FrameUsageAnalyticsItem[];
+}

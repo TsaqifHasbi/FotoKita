@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import AdminDashboardClient from "@/components/admin/AdminDashboardClient";
+import { getFrameUsageAnalytics } from "@/lib/saas/frameAnalytics";
 import {
   getAdminMetricsSummary,
   getServerViewer,
@@ -22,10 +23,11 @@ export default async function AdminPage() {
     redirect("/pricing?denied=admin");
   }
 
-  const [summary, assets, users] = await Promise.all([
+  const [summary, assets, users, frameAnalytics] = await Promise.all([
     getAdminMetricsSummary(),
     listCatalogAssets(true),
     listProfilesForAdmin(""),
+    getFrameUsageAnalytics(),
   ]);
 
   return (
@@ -33,6 +35,7 @@ export default async function AdminPage() {
       initialSummary={summary}
       initialAssets={assets}
       initialUsers={users}
+      initialFrameAnalytics={frameAnalytics}
       currentAdminId={viewer.user.id}
     />
   );

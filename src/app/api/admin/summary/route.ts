@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getFrameUsageAnalytics } from "@/lib/saas/frameAnalytics";
 import { getAdminMetricsSummary, getServerViewer } from "@/lib/saas/repository";
 
 export const runtime = "nodejs";
@@ -13,8 +14,11 @@ export async function GET() {
   }
 
   try {
-    const summary = await getAdminMetricsSummary();
-    return NextResponse.json({ summary });
+    const [summary, frameAnalytics] = await Promise.all([
+      getAdminMetricsSummary(),
+      getFrameUsageAnalytics(),
+    ]);
+    return NextResponse.json({ summary, frameAnalytics });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal memuat metrik admin.";
     return NextResponse.json({ error: message }, { status: 500 });

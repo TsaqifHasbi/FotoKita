@@ -2,6 +2,10 @@
 
 import { useEffect, type MutableRefObject, type RefObject } from "react";
 import { computeObjectCoverSourceRect } from "@/lib/canvas/cropMath";
+import {
+  FaceTimeGestureTracker,
+  studioReactionEngine,
+} from "@/lib/canvas/facetimeReactions";
 import { renderProcessedFrame } from "@/lib/canvas/renderPipeline";
 import { disposeBlurBuffers } from "@/lib/canvas/gaussianBlur";
 import {
@@ -51,7 +55,15 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
   useEffect(() => {
     const tel = useTelemetryStore.getState();
     if (!gestureEnabled || !cameraReady) {
-      tel.set({ visionStatus: "off", delegate: null, gesture: "none", handCount: 0, holdProgress: 0, thumbProgress: 0 });
+      tel.set({
+        visionStatus: "off",
+        delegate: null,
+        gesture: "none",
+        handCount: 0,
+        activeReaction: null,
+        holdProgress: 0,
+        thumbProgress: 0,
+      });
       return;
     }
     let cancelled = false;
@@ -73,6 +85,7 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
+    const reactionTracker = new FaceTimeGestureTracker();
     const st = {
       peaceStreak: 0,
       peaceMiss: 0,
@@ -109,9 +122,10 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
       st.gesture = "none";
       st.handCount = 0;
       st.hands = [];
+      reactionTracker.reset();
     };
 
-    const processGestures = (now: number) => {
+    const processGestures = (now: number, cw: number, ch: number, video: HTMLVideoElement | null) => {
       const s = usePhotoboothStore.getState();
       const g = s.gesture;
       const a = analyzeHandsFrame(st.hands);
@@ -127,7 +141,31 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
       }
       if (!st.peaceOn && st.peaceStreak >= 1) st.peaceOn = true;
       if (st.peaceOn && st.peaceMiss >= 6) st.peaceOn = false;
-      if (st.peaceOn) st.gesture = "peace";
+      if (st.peaceOn && st.gesture === "none") st.gesture = "peace";
+
+      // iPhone FaceTime 8-gesture reaction recognizer
+      if (g.facetimeReactions) {
+        const sw = video?.videoWidth || cw;
+        const sh = video?.videoHeight || ch;
+        const crop = computeObjectCoverSourceRect(sw, sh, cw, ch);
+        const hit = reactionTracker.update(
+          a,
+          {
+            allowPeaceBalloon: g.peaceMode === "facetime",
+            mapPoint: (pt) => {
+              const nx = (pt.x * sw - crop.sx) / Math.max(1, crop.sw);
+              const ny = (pt.y * sh - crop.sy) / Math.max(1, crop.sh);
+              return { x: s.isMirrored ? 1 - nx : nx, y: ny };
+            },
+          },
+          now,
+        );
+        if (hit) {
+          studioReactionEngine.trigger(hit.reaction, hit.anchor, now);
+        }
+      } else {
+        reactionTracker.reset();
+      }
 
       // Hands-free shutter: hold Peace for 1.5s
       if (g.peaceMode === "shutter" && st.peaceOn) {
@@ -144,7 +182,7 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
       }
 
       if (g.extraGesturesEnabled) {
-        if (a.hasThumbsUp && !st.peaceOn) {
+        if (a.hasThumbsUp && !g.facetimeReactions && !st.peaceOn) {
           if (st.thumbStart === 0) st.thumbStart = now;
           st.thumbProgress = Math.min(1, (now - st.thumbStart) / THUMB_HOLD_MS);
           if (st.thumbProgress >= 1 && !st.lockThumb) {
@@ -205,12 +243,12 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
             st.lastVideoTime = video.currentTime;
             st.hands = res.landmarks.map((h) => h.map((p) => ({ x: p.x, y: p.y, z: p.z })));
             st.handsAt = now;
-            processGestures(now);
+            processGestures(now, cw, ch, video);
           }
         }
         if (now - st.handsAt > 500 && st.hands.length > 0) {
           st.hands = [];
-          processGestures(now);
+          processGestures(now, cw, ch, video);
         }
       } else if (st.gesture !== "none" || st.peaceOn || st.hands.length) {
         resetGestureState();
@@ -236,6 +274,7 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
             isMirrored: s.isMirrored,
             blurAmount: cur,
           });
+          studioReactionEngine.render(ctx, cw, ch, now);
         } else {
           ctx.fillStyle = "#0b1220";
           ctx.fillRect(0, 0, cw, ch);
@@ -271,14 +310,23 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
         const blurRounded = Math.round(cur);
         const hp = Math.round(st.holdProgress * 100) / 100;
         const tp = Math.round(st.thumbProgress * 100) / 100;
+        const activeReaction = studioReactionEngine.getActiveId(now);
         if (
           tel.gesture !== st.gesture ||
           tel.handCount !== st.handCount ||
+          tel.activeReaction !== activeReaction ||
           tel.holdProgress !== hp ||
           tel.thumbProgress !== tp ||
           tel.blurNow !== blurRounded
         ) {
-          tel.set({ gesture: st.gesture, handCount: st.handCount, holdProgress: hp, thumbProgress: tp, blurNow: blurRounded });
+          tel.set({
+            gesture: st.gesture,
+            handCount: st.handCount,
+            activeReaction,
+            holdProgress: hp,
+            thumbProgress: tp,
+            blurNow: blurRounded,
+          });
         }
       }
     };
@@ -288,6 +336,7 @@ export function useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callba
     return () => {
       cancelAnimationFrame(raf);
       blurSnapshot.current = 0;
+      studioReactionEngine.clear();
       disposeBlurBuffers();
     };
   }, [videoRef, canvasRef, hudRef, cameraReady, callbacksRef, blurRef]);

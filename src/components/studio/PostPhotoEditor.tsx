@@ -31,6 +31,7 @@ import {
 } from "@/components/common/FrameExtrasSection";
 import FilterBar from "@/components/studio/FilterBar";
 import { usePublicAssets, useViewer } from "@/hooks/useViewer";
+import { trackFrameExportUsage } from "@/lib/analytics/clientFrameTelemetry";
 import {
   GRADIENT_PRESETS,
   PATTERN_PRESETS,
@@ -339,6 +340,7 @@ export default function PostPhotoEditor() {
     setError(null);
     try {
       await downloadStripPng(stripOpts);
+      trackFrameExportUsage(frameStyle, "solo", "png");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal mengunduh.");
     } finally {
@@ -394,6 +396,7 @@ export default function PostPhotoEditor() {
             );
           },
         });
+        trackFrameExportUsage(frameStyle, "solo", format);
         return;
       }
 
@@ -425,6 +428,7 @@ export default function PostPhotoEditor() {
         format,
         filenameBase: `fotokita-moment-${layoutId}-${Date.now()}`,
       });
+      trackFrameExportUsage(frameStyle, "solo", format);
       processedCanvases.forEach((c) => {
         c.width = 0;
         c.height = 0;
@@ -679,8 +683,12 @@ export default function PostPhotoEditor() {
                 }
               />
               <ClubAnthemControls
+                idPrefix="solo"
                 isPattern={frameStyle.type === "pattern"}
                 patternId={frameStyle.value}
+                logoSize={frameStyle.patternLogoSize}
+                logoSpacing={frameStyle.patternLogoSpacing}
+                onChangeLogoTiling={(patch) => setFrameStyle(patch)}
               />
             </div>
 

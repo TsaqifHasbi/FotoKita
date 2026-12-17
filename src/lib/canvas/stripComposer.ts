@@ -122,7 +122,10 @@ export function drawBackground(
           bg: normalizeHexColor(frame.patternBg ?? "") ?? base.bg,
           fg: normalizeHexColor(frame.patternFg ?? "") ?? base.fg,
         };
-    drawPattern(ctx, resolved, W, H, patternImg, slots);
+    drawPattern(ctx, resolved, W, H, patternImg, slots, {
+      logoSize: frame.patternLogoSize,
+      logoSpacing: frame.patternLogoSpacing,
+    });
   }
 }
 

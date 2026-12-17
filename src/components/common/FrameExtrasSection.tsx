@@ -18,6 +18,8 @@ import {
 } from "@/lib/stickers/stickerCatalog";
 import {
   autoContrastTextColor,
+  DEFAULT_PATTERN_LOGO_SIZE,
+  DEFAULT_PATTERN_LOGO_SPACING,
   normalizeHexColor,
   PATTERN_PRESETS,
   type ClubAnthemId,
@@ -326,9 +328,17 @@ export function PatternColorControls({
 export function ClubAnthemControls({
   patternId,
   isPattern,
+  logoSize,
+  logoSpacing,
+  onChangeLogoTiling,
+  idPrefix = "club",
 }: {
   patternId: string;
   isPattern: boolean;
+  logoSize?: number;
+  logoSpacing?: number;
+  onChangeLogoTiling?: (patch: { patternLogoSize?: number; patternLogoSpacing?: number }) => void;
+  idPrefix?: string;
 }) {
   const [playingId, setPlayingId] = useState<ClubAnthemId | null>(() => getPlayingClubAnthem());
 
@@ -345,6 +355,10 @@ export function ClubAnthemControls({
 
   const isPlayingThis = playingId === anthemId;
   const meta = getAnthemMeta(anthemId);
+  const curSize = logoSize ?? DEFAULT_PATTERN_LOGO_SIZE;
+  const curSpacing = logoSpacing ?? DEFAULT_PATTERN_LOGO_SPACING;
+  const hasCustomTiling =
+    curSize !== DEFAULT_PATTERN_LOGO_SIZE || curSpacing !== DEFAULT_PATTERN_LOGO_SPACING;
 
   const handleToggle = () => {
     if (isPlayingThis) {
@@ -357,37 +371,97 @@ export function ClubAnthemControls({
   };
 
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-50 p-3">
-      <div className="min-w-0">
-        <p className="text-xs font-extrabold text-slate-900">
-          Anthem {preset.clubTitle ?? preset.name}
-        </p>
-        <p className="truncate text-[11px] font-semibold text-slate-700">
-          {isPlayingThis ? `Sedang diputar: ${meta.title}` : meta.title}
-        </p>
+    <div className="mt-3 space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-extrabold text-slate-900">
+            Tema {preset.clubTitle ?? preset.name}
+          </p>
+          <p className="truncate text-[11px] font-semibold text-slate-700">
+            {isPlayingThis ? `Sedang diputar: ${meta.title}` : meta.title}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-pressed={isPlayingThis}
+          onClick={handleToggle}
+          className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
+            isPlayingThis
+              ? "border-slate-900 bg-slate-900 text-white"
+              : "border-slate-600 bg-white text-slate-900 hover:bg-slate-100 active:bg-slate-200"
+          }`}
+        >
+          {isPlayingThis ? (
+            <>
+              <Square size={13} aria-hidden="true" />
+              <span>Hentikan Lagu</span>
+            </>
+          ) : (
+            <>
+              <Volume2 size={14} aria-hidden="true" />
+              <span>Putar Anthem</span>
+            </>
+          )}
+        </button>
       </div>
-      <button
-        type="button"
-        aria-pressed={isPlayingThis}
-        onClick={handleToggle}
-        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${
-          isPlayingThis
-            ? "border-slate-900 bg-slate-900 text-white"
-            : "border-slate-600 bg-white text-slate-900 hover:bg-slate-100 active:bg-slate-200"
-        }`}
-      >
-        {isPlayingThis ? (
-          <>
-            <Square size={13} aria-hidden="true" />
-            <span>Hentikan Lagu</span>
-          </>
-        ) : (
-          <>
-            <Volume2 size={14} aria-hidden="true" />
-            <span>Putar Anthem</span>
-          </>
-        )}
-      </button>
+
+      {onChangeLogoTiling && (
+        <div className="space-y-2 border-t border-slate-200 pt-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-slate-800">Atur pola logo</span>
+            {hasCustomTiling && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeLogoTiling({
+                    patternLogoSize: undefined,
+                    patternLogoSpacing: undefined,
+                  })
+                }
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-400 bg-white px-2.5 text-xs font-bold text-slate-800 hover:bg-slate-100"
+              >
+                <RotateCcw size={13} aria-hidden="true" />
+                <span>Reset pola</span>
+              </button>
+            )}
+          </div>
+          <div>
+            <div className="mb-1 flex justify-between text-xs font-bold text-slate-700">
+              <label htmlFor={`${idPrefix}-logo-size`}>Ukuran logo</label>
+              <span className="tabular-nums">{curSize} px</span>
+            </div>
+            <input
+              id={`${idPrefix}-logo-size`}
+              type="range"
+              min={24}
+              max={96}
+              value={curSize}
+              onChange={(e) =>
+                onChangeLogoTiling({ patternLogoSize: Number(e.target.value) })
+              }
+              className="range-studio w-full"
+            />
+          </div>
+          <div>
+            <div className="mb-1 flex justify-between text-xs font-bold text-slate-700">
+              <label htmlFor={`${idPrefix}-logo-spacing`}>Jarak antar logo</label>
+              <span className="tabular-nums">{curSpacing} px</span>
+            </div>
+            <input
+              id={`${idPrefix}-logo-spacing`}
+              type="range"
+              min={76}
+              max={220}
+              value={curSpacing}
+              onChange={(e) =>
+                onChangeLogoTiling({ patternLogoSpacing: Number(e.target.value) })
+              }
+              className="range-studio w-full"
+            />
+          </div>
+        </div>
+      )}
+
       {preset.logoCredit && (
         <p className="w-full text-[11px] font-medium text-slate-600">
           Ikon{" "}

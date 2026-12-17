@@ -12,7 +12,7 @@ export type LdrThemeId =
   | "custom";
 
 export type LdrDraftStatus = "waiting_partner" | "completed" | "expired";
-export type LdrPeaceAction = "bokeh" | "blur" | "shutter";
+export type LdrPeaceAction = "facetime" | "bokeh" | "blur" | "shutter";
 
 export interface LdrSlotTransform {
   /** Zoom multiplier 0.45 .. 1.9 */

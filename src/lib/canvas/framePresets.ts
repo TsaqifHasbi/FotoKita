@@ -66,7 +66,17 @@ export type ClubAnthemId =
   | "fcb-blaugrana"
   | "mu-red-devils"
   | "rm-los-blancos"
-  | "dr-doom";
+  | "dr-doom"
+  | "iron-man"
+  | "captain-america";
+
+export const DEFAULT_PATTERN_LOGO_SIZE = 44;
+export const DEFAULT_PATTERN_LOGO_SPACING = 132;
+
+export interface LogoTilingOptions {
+  logoSize?: number;
+  logoSpacing?: number;
+}
 
 export interface PatternPreset {
   id: string;
@@ -133,6 +143,34 @@ export const PATTERN_PRESETS: PatternPreset[] = [
     anthemId: "dr-doom",
     clubTitle: "Dr. Doom (Latveria)",
     logoUrl: "/clubs/dr-doom.png",
+  },
+  {
+    id: "iron-man",
+    name: "Iron Man",
+    bg: "#7f1d1d",
+    fg: "#facc15",
+    text: "#fef08a",
+    anthemId: "iron-man",
+    clubTitle: "Iron Man (Stark Tech)",
+    logoUrl: "/clubs/iron-man.png",
+    logoCredit: {
+      label: "Iron Man icon by Icons8",
+      url: "https://icons8.com/icon/TcPxEIKHdr0o/iron-man",
+    },
+  },
+  {
+    id: "captain-america",
+    name: "Capt. America",
+    bg: "#1e3a8a",
+    fg: "#ef4444",
+    text: "#f8fafc",
+    anthemId: "captain-america",
+    clubTitle: "Captain America",
+    logoUrl: "/clubs/captain-america.png",
+    logoCredit: {
+      label: "Captain America icon by Icons8",
+      url: "https://icons8.com/icon/33062/captain-america",
+    },
   },
 ];
 
@@ -340,149 +378,49 @@ function tileClubCrests(
   drawCrest: (cx: number, cy: number, r: number) => void,
   clubLogo?: HTMLImageElement | null,
   slots?: SlotRect[],
-  borderInset = 14,
+  tiling?: LogoTilingOptions,
 ) {
   ctx.save();
 
-  if (slots && slots.length > 0) {
-    const minX = Math.min(...slots.map((s) => s.x));
-    const maxX = Math.max(...slots.map((s) => s.x + s.w));
-    const minY = Math.min(...slots.map((s) => s.y));
-    const maxY = Math.max(...slots.map((s) => s.y + s.h));
+  const logoSize = Math.min(110, Math.max(20, tiling?.logoSize ?? DEFAULT_PATTERN_LOGO_SIZE));
+  const stepX = Math.min(260, Math.max(68, tiling?.logoSpacing ?? DEFAULT_PATTERN_LOGO_SPACING));
+  // 0.755 ratio makes default stepX=132 -> stepY=100, landing even rows right on top margin (y=39)
+  // and all 4-cut horizontal photo gaps (y=439, 839, 1239) while keeping a true continuous sheet pattern!
+  const stepY = Math.max(52, Math.round(stepX * 0.755));
+  const y0 = 39;
+  const xCenter = W * 0.5;
+  const halfCols = Math.ceil(W / stepX) + 1;
 
-    const leftSpace = minX - borderInset;
-    const rightSpace = W - maxX - borderInset;
-    const topSpace = minY - borderInset;
-    const topY = borderInset + topSpace / 2;
+  ctx.globalAlpha = 0.56;
+  for (let row = -1; ; row++) {
+    const y = y0 + row * stepY;
+    if (y > H + logoSize) break;
+    if (y < -logoSize) continue;
 
-    const hitsAnySlot = (cx: number, cy: number, halfBox: number) =>
-      slots.some(
-        (s) =>
-          cx + halfBox > s.x - 3 &&
-          cx - halfBox < s.x + s.w + 3 &&
-          cy + halfBox > s.y - 3 &&
-          cy - halfBox < s.y + s.h + 3,
-      );
+    const isOdd = Math.abs(row) % 2 === 1;
+    const shift = isOdd ? 0.5 : 0;
+    const tilt = isOdd ? 0.12 : -0.12;
 
-    // Subtle rotated diagonal pattern weave around visible margins & gaps
-    ctx.globalAlpha = 0.62;
-
-    // 1. Collect unique row bands & horizontal gaps
-    const rowRanges: Array<{ top: number; bottom: number }> = [];
-    for (const s of [...slots].sort((a, b) => a.y - b.y)) {
-      const prev = rowRanges[rowRanges.length - 1];
-      if (!prev || s.y >= prev.bottom - 4) {
-        rowRanges.push({ top: s.y, bottom: s.y + s.h });
-      } else {
-        prev.bottom = Math.max(prev.bottom, s.y + s.h);
-      }
-    }
-
-    // Horizontal bands: top margin + gaps between rows, alternating X offsets diagonally
-    const horizBands: Array<{ y: number; size: number }> = [];
-    if (topSpace >= 36) {
-      horizBands.push({ y: topY, size: Math.min(36, topSpace - 10) });
-    }
-    for (let i = 0; i < rowRanges.length - 1; i++) {
-      const gap = rowRanges[i + 1].top - rowRanges[i].bottom;
-      if (gap >= 32) {
-        horizBands.push({
-          y: (rowRanges[i].bottom + rowRanges[i + 1].top) / 2,
-          size: Math.min(34, gap - 8),
-        });
-      }
-    }
-
-    horizBands.forEach((band, bandIdx) => {
-      // Alternate diagonally between 2 off-center crests and centered + wide triad
-      const fracXs =
-        W > 800
-          ? bandIdx % 2 === 0
-            ? [0.22, 0.5, 0.78]
-            : [0.34, 0.66]
-          : bandIdx % 2 === 0
-            ? [0.3, 0.7]
-            : [0.5];
-      for (const fx of fracXs) {
-        const cx = W * fx;
-        if (!hitsAnySlot(cx, band.y, band.size / 2)) {
-          stampPlacement(
-            ctx,
-            cx,
-            band.y,
-            band.size,
-            drawCrest,
-            clubLogo,
-            bandIdx % 2 === 0 ? -0.14 : 0.14,
-          );
-        }
-      }
-    });
-
-    // 2. Side rails: single clean emblem aligned diagonally mid-slot
-    if (leftSpace >= 36 && rightSpace >= 36) {
-      const sideSize = Math.min(36, Math.min(leftSpace, rightSpace) - 10);
-      const lx = borderInset + leftSpace / 2;
-      const rx = W - borderInset - rightSpace / 2;
-      rowRanges.forEach((row, rIdx) => {
-        const cy = (row.top + row.bottom) / 2;
-        if (!hitsAnySlot(lx, cy, sideSize / 2)) {
-          stampPlacement(ctx, lx, cy, sideSize, drawCrest, clubLogo, rIdx % 2 === 0 ? -0.15 : 0.15);
-        }
-        if (!hitsAnySlot(rx, cy, sideSize / 2)) {
-          stampPlacement(ctx, rx, cy, sideSize, drawCrest, clubLogo, rIdx % 2 === 0 ? 0.15 : -0.15);
-        }
-      });
-    }
-
-    // 3. Vertical center gap (for 2x2-grid & ldr-split)
-    const colRanges: Array<{ left: number; right: number }> = [];
-    for (const s of [...slots].sort((a, b) => a.x - b.x)) {
-      const prev = colRanges[colRanges.length - 1];
-      if (!prev || s.x >= prev.right - 4) {
-        colRanges.push({ left: s.x, right: s.x + s.w });
-      } else {
-        prev.right = Math.max(prev.right, s.x + s.w);
-      }
-    }
-    for (let i = 0; i < colRanges.length - 1; i++) {
-      const gapW = colRanges[i + 1].left - colRanges[i].right;
-      if (gapW >= 36) {
-        const gx = (colRanges[i].right + colRanges[i + 1].left) / 2;
-        const vSize = Math.min(34, gapW - 10);
-        rowRanges.forEach((row, rIdx) => {
-          const cy = (row.top + row.bottom) / 2;
-          if (!hitsAnySlot(gx, cy, vSize / 2)) {
-            stampPlacement(ctx, gx, cy, vSize, drawCrest, clubLogo, rIdx % 2 === 0 ? 0.12 : -0.12);
-          }
-        });
-      }
-    }
-
-    // 4. Two bold hero badges flanking caption/timestamp in footer
-    ctx.globalAlpha = 0.98;
-    const footerH = H - maxY;
-    if (footerH >= 80) {
-      const footerY = H - Math.min(72, Math.max(54, footerH * 0.42));
-      const cornerX = Math.max(58, minX + 6);
-      const badgeSize = Math.min(58, footerH * 0.36);
-      stampPlacement(ctx, cornerX, footerY, badgeSize, drawCrest, clubLogo);
-      stampPlacement(ctx, W - cornerX, footerY, badgeSize, drawCrest, clubLogo);
-    }
-
-    ctx.restore();
-    return;
-  }
-
-  // Fallback uniform tile when called without slot bounds
-  const stepX = 160;
-  const stepY = 175;
-  ctx.globalAlpha = 0.62;
-  for (let row = 0, y = 75; y < H + stepY; row++, y += stepY) {
-    for (let x = (row % 2) * (stepX / 2) + 45; x < W + stepX; x += stepX) {
-      stampPlacement(ctx, x, y, 48, drawCrest, clubLogo, row % 2 === 0 ? -0.14 : 0.14);
+    for (let k = -halfCols; k <= halfCols; k++) {
+      const x = xCenter + (k + shift) * stepX;
+      if (x < -logoSize || x > W + logoSize) continue;
+      stampPlacement(ctx, x, y, logoSize, drawCrest, clubLogo, tilt);
     }
   }
+
+  // Two crisp hero corner emblems flanking caption/timestamp in the bottom footer
+  const maxY = slots && slots.length > 0 ? Math.max(...slots.map((s) => s.y + s.h)) : H - 180;
+  const minX = slots && slots.length > 0 ? Math.min(...slots.map((s) => s.x)) : 60;
+  const footerH = H - maxY;
+  if (footerH >= 80) {
+    ctx.globalAlpha = 0.96;
+    const footerY = H - Math.min(72, Math.max(54, footerH * 0.42));
+    const cornerX = Math.max(58, minX + 6);
+    const badgeSize = Math.min(58, footerH * 0.36);
+    stampPlacement(ctx, cornerX, footerY, badgeSize, drawCrest, clubLogo, 0);
+    stampPlacement(ctx, W - cornerX, footerY, badgeSize, drawCrest, clubLogo, 0);
+  }
+
   ctx.restore();
 }
 
@@ -493,6 +431,7 @@ export function drawPattern(
   H: number,
   clubLogo?: HTMLImageElement | null,
   slots?: SlotRect[],
+  tiling?: LogoTilingOptions,
 ) {
   ctx.save();
   ctx.fillStyle = preset.bg;
@@ -589,7 +528,7 @@ export function drawPattern(
         (cx, cy, r) => drawBarcelonaCrest(ctx, cx, cy, r),
         clubLogo,
         slots,
-        14,
+        tiling,
       );
       break;
     }
@@ -616,7 +555,7 @@ export function drawPattern(
         (cx, cy, r) => drawUnitedCrest(ctx, cx, cy, r),
         clubLogo,
         slots,
-        14,
+        tiling,
       );
       break;
     }
@@ -642,14 +581,32 @@ export function drawPattern(
         (cx, cy, r) => drawMadridCrest(ctx, cx, cy, r),
         clubLogo,
         slots,
-        14,
+        tiling,
       );
       break;
     }
     case "dr-doom": {
       ctx.fillStyle = "#14532d";
       ctx.fillRect(0, 0, W, H);
-      tileClubCrests(ctx, W, H, () => undefined, clubLogo, slots, 6);
+      tileClubCrests(ctx, W, H, () => undefined, clubLogo, slots, tiling);
+      break;
+    }
+    case "iron-man": {
+      ctx.fillStyle = "#7f1d1d";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 12;
+      ctx.strokeRect(6, 6, W - 12, H - 12);
+      tileClubCrests(ctx, W, H, () => undefined, clubLogo, slots, tiling);
+      break;
+    }
+    case "captain-america": {
+      ctx.fillStyle = "#1e3a8a";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 12;
+      ctx.strokeRect(6, 6, W - 12, H - 12);
+      tileClubCrests(ctx, W, H, () => undefined, clubLogo, slots, tiling);
       break;
     }
   }
@@ -682,6 +639,12 @@ export function frameCss(type: "solid" | "gradient" | "pattern", value: string):
   }
   if (value === "dr-doom") {
     return "linear-gradient(135deg, #14532d 0%, #166534 62%, #334155 100%)";
+  }
+  if (value === "iron-man") {
+    return "linear-gradient(135deg, #7f1d1d 0%, #b91c1c 62%, #ca8a04 100%)";
+  }
+  if (value === "captain-america") {
+    return "linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 60%, #b91c1c 100%)";
   }
   const p = findPattern(value);
   return p.bg;

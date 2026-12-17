@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera, ImagePlus, Loader2, VideoOff, X } from "lucide-react";
+import { computeObjectCoverSourceRect } from "@/lib/canvas/cropMath";
+import {
+  FACETIME_REACTION_LABEL,
+  studioReactionEngine,
+} from "@/lib/canvas/facetimeReactions";
 import { LAYOUTS } from "@/lib/canvas/layouts";
 import { fileToDataUrl, loadAdminDemoPhoto } from "@/lib/canvas/photoInput";
 import { useViewer } from "@/hooks/useViewer";
@@ -72,6 +77,7 @@ export default function CameraStage({ videoRef, camera, actionExtra, statusLine 
   const visionStatus = useTelemetryStore((s) => s.visionStatus);
   const detectedGesture = useTelemetryStore((s) => s.gesture);
   const handCount = useTelemetryStore((s) => s.handCount);
+  const activeReaction = useTelemetryStore((s) => s.activeReaction);
 
   const slotRect = LAYOUTS[layoutId].slots[Math.min(activeSlotIndex, slotCount - 1)];
   const ratio = slotRect.w / slotRect.h;
@@ -102,6 +108,28 @@ export default function CameraStage({ videoRef, camera, actionExtra, statusLine 
     const ctx = c.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(video, 0, 0);
+
+    // WYSIWYG: bake any active FaceTime reaction into the visible slot crop area
+    const now = performance.now();
+    if (studioReactionEngine.hasActive(now)) {
+      const s = usePhotoboothStore.getState();
+      const layout = LAYOUTS[s.layoutId];
+      const sr = layout.slots[Math.min(s.activeSlotIndex, layout.slots.length - 1)];
+      const crop = computeObjectCoverSourceRect(video.videoWidth, video.videoHeight, sr.w, sr.h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(crop.sx, crop.sy, crop.sw, crop.sh);
+      ctx.clip();
+      if (s.isMirrored) {
+        ctx.translate(crop.sx + crop.sw, crop.sy);
+        ctx.scale(-1, 1);
+      } else {
+        ctx.translate(crop.sx, crop.sy);
+      }
+      studioReactionEngine.render(ctx, crop.sw, crop.sh, now);
+      ctx.restore();
+    }
+
     const url = c.toDataURL("image/jpeg", 0.92);
     c.width = 0;
     c.height = 0;
@@ -284,14 +312,19 @@ export default function CameraStage({ videoRef, camera, actionExtra, statusLine 
           <span className="rounded-md bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-white tabular-nums">
             Slot {Math.min(activeSlotIndex, slotCount - 1) + 1}/{slotCount}
           </span>
+          {activeReaction && (
+            <span className="rounded-md bg-sky-700 px-2.5 py-1 text-xs font-bold text-white">
+              FaceTime: {FACETIME_REACTION_LABEL[activeReaction]}
+            </span>
+          )}
           {gestureEnabled && visionStatus === "ready" && detectedGesture === "peace" && (
             <span className="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-bold text-white">
               Peace terdeteksi
             </span>
           )}
-          {gestureEnabled && visionStatus === "ready" && detectedGesture !== "peace" && (
+          {gestureEnabled && visionStatus === "ready" && detectedGesture !== "peace" && !activeReaction && (
             <span className="rounded-md bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-white">
-              {handCount > 0 ? "Tangan terdeteksi · buat Peace" : "Gesture aktif · tunjukkan Peace"}
+              {handCount > 0 ? "Tangan terdeteksi · buat gestur" : "Gesture aktif · siap deteksi"}
             </span>
           )}
           {gestureEnabled && blurNow > 3 && (

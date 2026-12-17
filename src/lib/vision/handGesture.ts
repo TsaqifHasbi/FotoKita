@@ -189,37 +189,150 @@ export function isOpenPalm(landmarks: Landmarks): boolean {
   return s.index && s.middle && s.ring && s.pinky && s.thumb;
 }
 
-/** Finger curled into the palm: tip is not farther from the wrist than the PIP joint. */
-function isFingerCurled(landmarks: Landmarks, tipIdx: number, pipIdx: number): boolean {
+function palmRefSize(landmarks: Landmarks): number {
+  const wrist = landmarks[0];
+  const indexMcp = landmarks[5];
+  const middleMcp = landmarks[9];
+  const pinkyMcp = landmarks[17];
+  const d1 = wrist && middleMcp ? dist(wrist, middleMcp) : 0.1;
+  const d2 = indexMcp && pinkyMcp ? dist(indexMcp, pinkyMcp) : 0.08;
+  return Math.max(0.035, d1, d2);
+}
+
+/** Finger curled into the palm: bone-chain bent or tip close to wrist/knuckle. */
+function isFingerCurled(landmarks: Landmarks, tipIdx: number, pipIdx: number, mcpIdx: number): boolean {
   const wrist = landmarks[0];
   const tip = landmarks[tipIdx];
   const pip = landmarks[pipIdx];
-  if (!wrist || !tip || !pip) return false;
-  return dist(tip, wrist) < dist(pip, wrist) * 1.05;
+  const dip = landmarks[tipIdx - 1];
+  const mcp = landmarks[mcpIdx];
+  if (!tip || !pip || !mcp) return false;
+  if (dip) {
+    const straight = fingerStraightness(landmarks, mcpIdx, pipIdx, tipIdx - 1, tipIdx);
+    if (straight < 0.72) return true;
+    if (straight >= 0.84) return false;
+  }
+  if (!wrist) return dist(tip, mcp) < dist(pip, mcp) * 1.18;
+  return dist(tip, wrist) < dist(pip, wrist) * 1.08;
 }
 
-/** Thumbs up: thumb pointing up while the four fingers are curled. */
+function areFourFingersCurled(landmarks: Landmarks): boolean {
+  const f = FINGER_IDX;
+  return (
+    isFingerCurled(landmarks, f.index.tip, f.index.pip, f.index.mcp) &&
+    isFingerCurled(landmarks, f.middle.tip, f.middle.pip, f.middle.mcp) &&
+    isFingerCurled(landmarks, f.ring.tip, f.ring.pip, f.ring.mcp) &&
+    isFingerCurled(landmarks, f.pinky.tip, f.pinky.pip, f.pinky.mcp)
+  );
+}
+
+/** Thumbs up (scale-invariant): thumb pointing up while the four fingers are curled. */
 export function isThumbsUp(landmarks: Landmarks): boolean {
   if (landmarks.length < 21) return false;
   const tip = landmarks[4];
   const ip = landmarks[3];
   const mcp = landmarks[2];
   const indexMcp = landmarks[5];
-  const indexPip = landmarks[6];
-  const topKnuckleY = Math.min(indexMcp.y, indexPip.y);
+  const pinkyMcp = landmarks[17];
+  if (!tip || !ip || !mcp || !indexMcp || !pinkyMcp) return false;
+
+  const palm = palmRefSize(landmarks);
+  const topKnuckleY = Math.min(indexMcp.y, pinkyMcp.y);
   const thumbUp =
-    tip.y < ip.y &&
-    ip.y < mcp.y &&
-    mcp.y - tip.y > 0.09 &&
-    tip.y < topKnuckleY - 0.03;
+    tip.y < ip.y - palm * 0.06 &&
+    ip.y <= mcp.y + palm * 0.05 &&
+    mcp.y - tip.y > palm * 0.34 &&
+    tip.y < topKnuckleY - palm * 0.05;
   if (!thumbUp) return false;
+  return areFourFingersCurled(landmarks);
+}
+
+/** Thumbs down (scale-invariant): thumb pointing down while the four fingers are curled. */
+export function isThumbsDown(landmarks: Landmarks): boolean {
+  if (landmarks.length < 21) return false;
+  const tip = landmarks[4];
+  const ip = landmarks[3];
+  const mcp = landmarks[2];
+  const indexMcp = landmarks[5];
+  const pinkyMcp = landmarks[17];
+  if (!tip || !ip || !mcp || !indexMcp || !pinkyMcp) return false;
+
+  const palm = palmRefSize(landmarks);
+  const bottomKnuckleY = Math.max(indexMcp.y, pinkyMcp.y);
+  const thumbDown =
+    tip.y > ip.y + palm * 0.06 &&
+    ip.y >= mcp.y - palm * 0.05 &&
+    tip.y - mcp.y > palm * 0.34 &&
+    tip.y > bottomKnuckleY + palm * 0.04;
+  if (!thumbDown) return false;
+  return areFourFingersCurled(landmarks);
+}
+
+/**
+ * Rock-On / Metal Horns ("rock"): index and pinky extended while middle and ring are curled.
+ * Used for iPhone FaceTime Laser Beams reaction.
+ */
+export function isRockGesture(landmarks: Landmarks): boolean {
+  if (landmarks.length < 21) return false;
   const f = FINGER_IDX;
-  return (
-    isFingerCurled(landmarks, f.index.tip, f.index.pip) &&
-    isFingerCurled(landmarks, f.middle.tip, f.middle.pip) &&
-    isFingerCurled(landmarks, f.ring.tip, f.ring.pip) &&
-    isFingerCurled(landmarks, f.pinky.tip, f.pinky.pip)
-  );
+  const idxStraight = fingerStraightness(landmarks, f.index.mcp, f.index.pip, f.index.dip, f.index.tip);
+  const midStraight = fingerStraightness(landmarks, f.middle.mcp, f.middle.pip, f.middle.dip, f.middle.tip);
+  const ringStraight = fingerStraightness(landmarks, f.ring.mcp, f.ring.pip, f.ring.dip, f.ring.tip);
+  const pnkStraight = fingerStraightness(landmarks, f.pinky.mcp, f.pinky.pip, f.pinky.dip, f.pinky.tip);
+
+  if (idxStraight < 0.68 || pnkStraight < 0.65) return false;
+
+  const idxReach = dist(landmarks[f.index.tip], landmarks[f.index.mcp]);
+  const midReach = dist(landmarks[f.middle.tip], landmarks[f.middle.mcp]);
+  const ringReach = dist(landmarks[f.ring.tip], landmarks[f.ring.mcp]);
+  const pnkReach = dist(landmarks[f.pinky.tip], landmarks[f.pinky.mcp]);
+  const refReach = Math.min(idxReach, pnkReach);
+
+  const midFolded = midStraight < 0.75 || midReach < refReach * 0.78;
+  const ringFolded = ringStraight < 0.75 || ringReach < refReach * 0.78;
+  if (!midFolded || !ringFolded) return false;
+  if (midStraight >= 0.83 && ringStraight >= 0.83) return false;
+
+  return true;
+}
+
+/**
+ * Detects a two-hand heart shape (both index tips arching together at top,
+ * both thumb tips meeting at the bottom point) and returns the normalized center anchor.
+ */
+export function detectTwoHandHeart(
+  hands: ReadonlyArray<Landmarks>,
+): { x: number; y: number } | null {
+  if (hands.length < 2) return null;
+  for (let i = 0; i < hands.length; i++) {
+    for (let j = i + 1; j < hands.length; j++) {
+      const a = hands[i];
+      const b = hands[j];
+      if (a.length < 21 || b.length < 21) continue;
+
+      const avgPalm = (palmRefSize(a) + palmRefSize(b)) * 0.5;
+      // Distinct left/right hands
+      if (dist(a[0], b[0]) < avgPalm * 0.35) continue;
+
+      const indexTipsDist = Math.min(dist(a[8], b[8]), dist(a[12], b[12]));
+      const thumbTipsDist = dist(a[4], b[4]);
+      if (indexTipsDist > avgPalm * 1.45 || thumbTipsDist > avgPalm * 1.45) continue;
+
+      const topArchY = Math.min((a[6].y + b[6].y) * 0.5, (a[8].y + b[8].y) * 0.5);
+      const bottomPointY = (a[4].y + b[4].y) * 0.5;
+      if (bottomPointY < topArchY + avgPalm * 0.14) continue;
+
+      // Outer knuckles form left and right heart lobes
+      const lobeSpan = Math.max(Math.abs(a[5].x - b[5].x), Math.abs(a[6].x - b[6].x));
+      if (lobeSpan < avgPalm * 0.38) continue;
+
+      return {
+        x: (a[8].x + b[8].x + a[4].x + b[4].x) * 0.25,
+        y: (a[8].y + b[8].y + a[4].y + b[4].y) * 0.25,
+      };
+    }
+  }
+  return null;
 }
 
 /** Fist: every finger and the thumb folded in. */
@@ -227,6 +340,7 @@ export function isFist(landmarks: Landmarks): boolean {
   if (landmarks.length < 21) return false;
   const s = fingerStates(landmarks);
   if (s.index || s.middle || s.ring || s.pinky || s.thumb) return false;
+  if (isThumbsUp(landmarks) || isThumbsDown(landmarks)) return false;
   const wrist = landmarks[0];
   const f = FINGER_IDX;
   return [f.index, f.middle, f.ring, f.pinky].every(
@@ -275,11 +389,21 @@ export function drawHandLandmarks(
   ctx.restore();
 }
 
-export type GestureName = "peace" | "open-palm" | "thumbs-up" | "fist" | "none";
+export type GestureName =
+  | "heart-hands"
+  | "peace"
+  | "thumbs-up"
+  | "thumbs-down"
+  | "rock"
+  | "open-palm"
+  | "fist"
+  | "none";
 
 export function classifyHand(landmarks: Landmarks): GestureName {
   if (isPeaceGesture(landmarks)) return "peace";
+  if (isRockGesture(landmarks)) return "rock";
   if (isThumbsUp(landmarks)) return "thumbs-up";
+  if (isThumbsDown(landmarks)) return "thumbs-down";
   if (isOpenPalm(landmarks)) return "open-palm";
   if (isFist(landmarks)) return "fist";
   return "none";
@@ -290,22 +414,79 @@ export interface HandsFrameAnalysis {
   hasPeace: boolean;
   hasOpenPalm: boolean;
   hasThumbsUp: boolean;
+  hasThumbsDown: boolean;
+  hasRock: boolean;
   hasFist: boolean;
+  hasTwoHandHeart: boolean;
+  peaceCount: number;
+  thumbsUpCount: number;
+  thumbsDownCount: number;
+  rockCount: number;
+  twoHandHeartAnchor: { x: number; y: number } | null;
+  primaryAnchor: { x: number; y: number } | null;
   primaryGesture: GestureName;
   perHandGestures: GestureName[];
 }
 
-const PRIORITY: GestureName[] = ["peace", "thumbs-up", "fist", "open-palm", "none"];
+const PRIORITY: GestureName[] = [
+  "heart-hands",
+  "peace",
+  "rock",
+  "thumbs-up",
+  "thumbs-down",
+  "fist",
+  "open-palm",
+  "none",
+];
+
+function handAnchorPoint(landmarks: Landmarks, gesture: GestureName): { x: number; y: number } {
+  if ((gesture === "thumbs-up" || gesture === "thumbs-down") && landmarks[4] && landmarks[5]) {
+    return {
+      x: (landmarks[4].x + landmarks[5].x) * 0.5,
+      y: (landmarks[4].y + landmarks[5].y) * 0.5,
+    };
+  }
+  const p = landmarks[9] ?? landmarks[0] ?? { x: 0.5, y: 0.5 };
+  return { x: p.x, y: p.y };
+}
 
 export function analyzeHandsFrame(hands: ReadonlyArray<Landmarks>): HandsFrameAnalysis {
+  const twoHandHeartAnchor = detectTwoHandHeart(hands);
   const perHandGestures = hands.map(classifyHand);
-  const primaryGesture = PRIORITY.find((g) => perHandGestures.includes(g)) ?? "none";
+
+  const countOf = (g: GestureName) => perHandGestures.filter((x) => x === g).length;
+  const peaceCount = countOf("peace");
+  const thumbsUpCount = countOf("thumbs-up");
+  const thumbsDownCount = countOf("thumbs-down");
+  const rockCount = countOf("rock");
+
+  const primaryGesture: GestureName = twoHandHeartAnchor
+    ? "heart-hands"
+    : (PRIORITY.find((g) => perHandGestures.includes(g)) ?? "none");
+
+  let primaryAnchor: { x: number; y: number } | null = twoHandHeartAnchor;
+  if (!primaryAnchor && primaryGesture !== "none") {
+    const idx = perHandGestures.indexOf(primaryGesture);
+    if (idx >= 0 && hands[idx]) {
+      primaryAnchor = handAnchorPoint(hands[idx], primaryGesture);
+    }
+  }
+
   return {
     handCount: hands.length,
-    hasPeace: perHandGestures.includes("peace"),
+    hasPeace: peaceCount > 0,
     hasOpenPalm: perHandGestures.includes("open-palm"),
-    hasThumbsUp: perHandGestures.includes("thumbs-up"),
+    hasThumbsUp: thumbsUpCount > 0,
+    hasThumbsDown: thumbsDownCount > 0,
+    hasRock: rockCount > 0,
     hasFist: perHandGestures.includes("fist"),
+    hasTwoHandHeart: twoHandHeartAnchor !== null,
+    peaceCount,
+    thumbsUpCount,
+    thumbsDownCount,
+    rockCount,
+    twoHandHeartAnchor,
+    primaryAnchor,
     primaryGesture,
     perHandGestures,
   };

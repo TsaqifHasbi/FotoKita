@@ -35,6 +35,7 @@ import {
   type AnimationExportMode,
 } from "@/components/common/FrameExtrasSection";
 import { useViewer } from "@/hooks/useViewer";
+import { trackFrameExportUsage } from "@/lib/analytics/clientFrameTelemetry";
 import { FILTERS } from "@/lib/canvas/filters";
 import {
   frameCss,
@@ -332,6 +333,7 @@ export default function LdrFinalEditor({
     setError(null);
     try {
       await downloadLdrCompositePng(compositeOptions, draft.shareToken);
+      trackFrameExportUsage(editorState.frameStyle, "ldr", "png");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal mengunduh PNG HD.");
     } finally {
@@ -376,6 +378,7 @@ export default function LdrFinalEditor({
             );
           },
         });
+        trackFrameExportUsage(editorState.frameStyle, "ldr", format);
         return;
       }
 
@@ -390,6 +393,7 @@ export default function LdrFinalEditor({
         format,
         filenameBase: `fotokita-ldr-moment-${draft.shareToken.slice(0, 6)}`,
       });
+      trackFrameExportUsage(editorState.frameStyle, "ldr", format);
       canvases.forEach((c) => {
         c.width = 0;
         c.height = 0;
@@ -1086,8 +1090,20 @@ export default function LdrFinalEditor({
                 }
               />
               <ClubAnthemControls
+                idPrefix="ldr"
                 isPattern={editorState.frameStyle.type === "pattern"}
                 patternId={editorState.frameStyle.value}
+                logoSize={editorState.frameStyle.patternLogoSize}
+                logoSpacing={editorState.frameStyle.patternLogoSpacing}
+                onChangeLogoTiling={(patch) =>
+                  setEditorState((prev) => ({
+                    ...prev,
+                    frameStyle: {
+                      ...prev.frameStyle,
+                      ...patch,
+                    },
+                  }))
+                }
               />
             </div>
 

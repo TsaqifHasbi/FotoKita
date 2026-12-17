@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Search, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { BarChart3, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
 import type {
   AdminMetricsSummary,
   AssetRecord,
   AssetType,
+  FrameAnalyticsCategory,
+  FrameUsageAnalyticsSummary,
   ProfileRecord,
   UserRole,
 } from "@/types/saas";
@@ -15,6 +17,7 @@ interface AdminDashboardClientProps {
   initialSummary: AdminMetricsSummary;
   initialAssets: AssetRecord[];
   initialUsers: ProfileRecord[];
+  initialFrameAnalytics: FrameUsageAnalyticsSummary;
   currentAdminId: string;
 }
 
@@ -28,10 +31,15 @@ export default function AdminDashboardClient({
   initialSummary,
   initialAssets,
   initialUsers,
+  initialFrameAnalytics,
   currentAdminId,
 }: AdminDashboardClientProps) {
   const [section, setSection] = useState<"assets" | "users">("assets");
   const [summary, setSummary] = useState<AdminMetricsSummary>(initialSummary);
+  const [frameAnalytics, setFrameAnalytics] =
+    useState<FrameUsageAnalyticsSummary>(initialFrameAnalytics);
+  const [analyticsCategory, setAnalyticsCategory] = useState<"all" | FrameAnalyticsCategory>("all");
+  const [refreshingAnalytics, setRefreshingAnalytics] = useState(false);
 
   const [assets, setAssets] = useState<AssetRecord[]>(initialAssets);
   const [assetsLoading, setAssetsLoading] = useState(false);
@@ -55,15 +63,32 @@ export default function AdminDashboardClient({
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
   const refreshSummary = useCallback(async () => {
+    setRefreshingAnalytics(true);
     try {
       const res = await fetch("/api/admin/summary", { cache: "no-store" });
       if (!res.ok) return;
-      const json = (await res.json()) as { summary?: AdminMetricsSummary };
+      const json = (await res.json()) as {
+        summary?: AdminMetricsSummary;
+        frameAnalytics?: FrameUsageAnalyticsSummary;
+      };
       if (json.summary) setSummary(json.summary);
+      if (json.frameAnalytics) setFrameAnalytics(json.frameAnalytics);
     } catch {
       // Keep last known metrics on transient error.
+    } finally {
+      setRefreshingAnalytics(false);
     }
   }, []);
+
+  const filteredFrameItems = useMemo(() => {
+    if (analyticsCategory === "all") return frameAnalytics.items;
+    return frameAnalytics.items.filter((item) => item.category === analyticsCategory);
+  }, [frameAnalytics.items, analyticsCategory]);
+
+  const maxFrameCount = useMemo(
+    () => Math.max(1, ...filteredFrameItems.map((i) => i.count)),
+    [filteredFrameItems],
+  );
 
   const fetchAssets = useCallback(async () => {
     setAssetsLoading(true);
@@ -283,6 +308,174 @@ export default function AdminDashboardClient({
               </p>
             </div>
           ))}
+        </section>
+
+        {/* Border & Frame Popularity Analytics */}
+        <section
+          aria-labelledby="border-analytics-heading"
+          className="mt-6 rounded-2xl border border-slate-300 bg-white p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <BarChart3 size={18} className="text-sky-700" aria-hidden="true" />
+                <h2
+                  id="border-analytics-heading"
+                  className="text-lg font-extrabold text-slate-900"
+                >
+                  Analisis Popularitas Border & Frame
+                </h2>
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                Peringkat border, warna kertas, dan pola klub/hero yang paling sering diunduh pengguna di Solo Booth maupun LDR Studio.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void refreshSummary()}
+              disabled={refreshingAnalytics}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100 disabled:opacity-60"
+            >
+              <RefreshCw
+                size={14}
+                className={refreshingAnalytics ? "animate-spin" : ""}
+                aria-hidden="true"
+              />
+              <span>{refreshingAnalytics ? "Memuat..." : "Segarkan Data"}</span>
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="text-xs font-bold text-slate-600">Total Pemakaian Tercatat</p>
+              <p className="mt-1 text-2xl font-extrabold text-slate-900">
+                {frameAnalytics.totalUses.toLocaleString("id-ID")}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="text-xs font-bold text-slate-600">Border Terpopuler #1</p>
+              <p className="mt-1 truncate text-lg font-extrabold text-slate-900">
+                {frameAnalytics.topBorderLabel ?? "Belum ada data"}
+              </p>
+              {frameAnalytics.topBorderCount > 0 && (
+                <p className="text-xs font-semibold text-sky-800">
+                  {frameAnalytics.topBorderCount.toLocaleString("id-ID")} kali dipakai
+                </p>
+              )}
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="text-xs font-bold text-slate-600">Kategori Terfavorit</p>
+              <p className="mt-1 truncate text-lg font-extrabold text-slate-900">
+                {frameAnalytics.topCategoryLabel ?? "Belum ada data"}
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="mt-4 flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="Filter kategori border"
+          >
+            {(
+              [
+                { id: "all", label: "Semua Kategori" },
+                { id: "pattern", label: "Pola & Klub / Hero" },
+                { id: "solid", label: "Warna Dasar" },
+                { id: "gradient", label: "Gradasi Kertas" },
+                { id: "custom", label: "Frame PNG / Katalog" },
+              ] as const
+            ).map((tabItem) => {
+              const active = analyticsCategory === tabItem.id;
+              return (
+                <button
+                  key={tabItem.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setAnalyticsCategory(tabItem.id)}
+                  className={`min-h-11 rounded-xl border px-3.5 text-xs font-bold transition ${
+                    active
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+                  }`}
+                >
+                  {tabItem.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredFrameItems.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+              <p className="text-sm font-bold text-slate-900">
+                Belum ada riwayat unduhan border pada kategori ini.
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                Data otomatis tercatat setiap kali pengguna mengunduh strip PNG, GIF, atau WebM di Solo Booth maupun LDR Studio.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-2.5">
+              {filteredFrameItems.slice(0, 12).map((item, idx) => {
+                const barWidthPct = Math.max(6, Math.round((item.count / maxFrameCount) * 100));
+                return (
+                  <div
+                    key={item.key}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-900 text-xs font-extrabold text-white">
+                          {idx + 1}
+                        </span>
+                        <span
+                          className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-300"
+                          style={{ background: item.swatchCss }}
+                          aria-hidden="true"
+                        >
+                          {item.logoUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={item.logoUrl}
+                              alt=""
+                              className="h-5 w-5 object-contain"
+                            />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-extrabold text-slate-900">
+                            {item.label}
+                          </p>
+                          <p className="text-[11px] font-semibold text-slate-600">
+                            {item.categoryLabel} · Solo {item.soloCount} · LDR {item.ldrCount}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="text-sm font-extrabold text-slate-900">
+                          {item.count.toLocaleString("id-ID")} unduhan
+                        </span>
+                        <span className="ml-2 rounded-md bg-sky-100 px-2 py-0.5 text-xs font-extrabold text-sky-900">
+                          {item.percentage}%
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="h-full rounded-full bg-sky-700 transition-all"
+                        style={{ width: `${barWidthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {section === "assets" ? (

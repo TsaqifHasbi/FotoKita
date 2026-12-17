@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { GestureName } from "@/lib/vision/handGesture";
+import type { FaceTimeReactionId } from "@/types/photobooth";
 
 export type VisionStatus = "off" | "loading" | "ready" | "error";
 
@@ -8,6 +9,7 @@ interface TelemetryState {
   delegate: "GPU" | "CPU" | null;
   gesture: GestureName;
   handCount: number;
+  activeReaction: FaceTimeReactionId | null;
   /** Peace hold (hands-free shutter) progress 0..1 */
   holdProgress: number;
   /** Thumbs-up hold progress 0..1 */
@@ -22,6 +24,7 @@ export const useTelemetryStore = create<TelemetryState>((set) => ({
   delegate: null,
   gesture: "none",
   handCount: 0,
+  activeReaction: null,
   holdProgress: 0,
   thumbProgress: 0,
   blurNow: 0,

@@ -35,7 +35,22 @@ export default function StudioClient() {
   const captureMode = usePhotoboothStore((s) => s.captureMode);
   const filterId = usePhotoboothStore((s) => s.filterId);
   const gestureEnabled = usePhotoboothStore((s) => s.gesture.enabled);
+  const peaceMode = usePhotoboothStore((s) => s.gesture.peaceMode);
   const setGesture = usePhotoboothStore((s) => s.setGesture);
+
+  const cyclePeaceMode = () => {
+    const order = ["facetime", "blur", "shutter"] as const;
+    const idx = order.indexOf(peaceMode);
+    const next = order[(idx + 1) % order.length];
+    setGesture({ peaceMode: next });
+  };
+
+  const peaceModeShortLabel =
+    peaceMode === "facetime"
+      ? "Peace: Balon FaceTime"
+      : peaceMode === "blur"
+        ? "Peace: Blur Layar"
+        : "Peace: Auto Foto";
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("kamera");
@@ -127,6 +142,16 @@ export default function StudioClient() {
                         <Hand size={16} aria-hidden="true" />
                         <span>{gestureEnabled ? "Gesture: Aktif" : "Gesture Magic"}</span>
                       </button>
+                      {gestureEnabled && (
+                        <button
+                          type="button"
+                          onClick={cyclePeaceMode}
+                          title="Klik untuk ganti aksi gestur Peace (Balon FaceTime / Blur Layar / Auto Foto)"
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-600 bg-white px-3.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100 active:bg-slate-200"
+                        >
+                          <span>{peaceModeShortLabel}</span>
+                        </button>
+                      )}
                       <button
                         ref={settingsBtnRef}
                         type="button"
