@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, Eye, EyeOff, MailCheck, X } from "lucide-react";
+import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, MailCheck, X } from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
 import { useViewer } from "@/hooks/useViewer";
 
@@ -14,10 +14,13 @@ interface SuccessPopupState {
   email: string;
 }
 
+const AUTH_BROADCAST_CHANNEL = "fotokita_auth_sync";
+const CONFIRMED_STORAGE_KEY = "fotokita_email_confirmed";
+
 const CONFIRM_EMAIL_STEPS = [
-  "Buka aplikasi Gmail / kotak masuk email Anda (periksa juga folder Spam atau Promosi bila belum terlihat).",
-  "Buka pesan konfirmasi akun lalu klik tombol/tautan konfirmasi email di dalamnya.",
-  "Kembali ke halaman ini, lalu masuk memakai email dan kata sandi yang baru Anda buat.",
+  "Buka email Anda sekarang (periksa Kotak Masuk, Spam, atau Promosi).",
+  "Klik tautan verifikasi di dalam pesan tersebut, lalu tunggu sebentar sampai verifikasi selesai.",
+  "Kembali ke halaman ini (atau gunakan tab baru yang terbuka): email dan kata sandi Anda otomatis terisi sehingga tinggal klik Masuk.",
 ];
 
 function LoginFormContent() {
@@ -27,11 +30,12 @@ function LoginFormContent() {
   const safeNext = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
   const oauthNotice = params.get("oauth_notice");
   const confirmedParam = params.get("confirmed");
+  const confirmedEmailParam = params.get("email")?.trim() ?? "";
 
-  const { allowDevMock, supabaseConfigured, refresh } = useViewer();
+  const { viewer, allowDevMock, supabaseConfigured, refresh } = useViewer();
 
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => (confirmedParam === "1" ? confirmedEmailParam : ""));
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -46,13 +50,135 @@ function LoginFormContent() {
     confirmedParam === "1"
       ? {
           kind: "email_confirmed",
-          title: "Email Berhasil Dikonfirmasi",
+          title: "Email Berhasil Terverifikasi",
           message:
-            "Akun Anda sudah aktif. Sekarang Anda dapat langsung masuk atau melanjutkan ke FotoKita.",
-          email: "",
+            "Akun Anda sudah aktif. Email Anda sudah terisi di form masuk di bawah, silakan klik Masuk untuk melanjutkan.",
+          email: confirmedEmailParam,
         }
       : null,
   );
+
+  // Keeps pending credentials strictly in React RAM (never written to localStorage) so
+  // clicking the confirmation link in another tab seamlessly syncs & pre-fills both tabs.
+  const pendingCredentialsRef = useRef<{ email: string; password: string } | null>(null);
+  const modeRef = useRef(mode);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  const applyConfirmedVerification = useCallback(
+    (verifiedEmail: string, verifiedPassword?: string) => {
+      const cleanEmail = verifiedEmail.trim();
+      setMode("login");
+      if (cleanEmail) setEmail(cleanEmail);
+      if (verifiedPassword) {
+        setPassword(verifiedPassword);
+        pendingCredentialsRef.current = null;
+      }
+      setError(null);
+      setErrorCode(null);
+      setSuccessPopup({
+        kind: "email_confirmed",
+        title: "Email Berhasil Terverifikasi",
+        message: verifiedPassword
+          ? "Akun Anda sudah aktif, dan email beserta kata sandi Anda sudah otomatis terisi di form. Tinggal klik Masuk."
+          : "Akun Anda sudah aktif dan email Anda sudah terisi di form masuk.",
+        email: cleanEmail,
+      });
+    },
+    [],
+  );
+
+  // Cross-tab verification sync via BroadcastChannel + localStorage email ping
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const bc =
+      typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel(AUTH_BROADCAST_CHANNEL)
+        : null;
+
+    const handleVerifiedOnWaitingTab = (confirmedEmail: string) => {
+      const pending = pendingCredentialsRef.current;
+      if (!pending) return;
+      if (
+        !confirmedEmail ||
+        pending.email.toLowerCase() === confirmedEmail.toLowerCase()
+      ) {
+        applyConfirmedVerification(pending.email, pending.password);
+        try {
+          window.localStorage.removeItem(CONFIRMED_STORAGE_KEY);
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+
+    if (bc) {
+      bc.onmessage = (ev: MessageEvent<Record<string, unknown>>) => {
+        const msg = ev.data;
+        if (!msg || typeof msg.type !== "string") return;
+
+        if (msg.type === "request_prefill" || msg.type === "email_confirmed") {
+          const pending = pendingCredentialsRef.current;
+          const reqEmail = typeof msg.email === "string" ? msg.email : "";
+          if (
+            pending &&
+            (!reqEmail || pending.email.toLowerCase() === reqEmail.toLowerCase())
+          ) {
+            bc.postMessage({
+              type: "prefill_credentials",
+              email: pending.email,
+              password: pending.password,
+            });
+            handleVerifiedOnWaitingTab(pending.email);
+          }
+          return;
+        }
+
+        if (msg.type === "prefill_credentials" && confirmedParam === "1") {
+          const e = typeof msg.email === "string" ? msg.email : "";
+          const p = typeof msg.password === "string" ? msg.password : "";
+          if (e || p) {
+            applyConfirmedVerification(e || confirmedEmailParam, p || undefined);
+          }
+        }
+      };
+    }
+
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key !== CONFIRMED_STORAGE_KEY || !ev.newValue) return;
+      try {
+        const parsed = JSON.parse(ev.newValue) as { email?: string; ts?: number };
+        if (parsed.ts && Date.now() - parsed.ts < 120_000) {
+          handleVerifiedOnWaitingTab(parsed.email ?? "");
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("storage", onStorage);
+
+    if (confirmedParam === "1") {
+      try {
+        window.localStorage.setItem(
+          CONFIRMED_STORAGE_KEY,
+          JSON.stringify({ email: confirmedEmailParam, ts: Date.now() }),
+        );
+      } catch {
+        /* ignore */
+      }
+      if (bc) {
+        bc.postMessage({ type: "email_confirmed", email: confirmedEmailParam });
+        bc.postMessage({ type: "request_prefill", email: confirmedEmailParam });
+      }
+      void refresh();
+    }
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      bc?.close();
+    };
+  }, [confirmedParam, confirmedEmailParam, applyConfirmedVerification, refresh]);
 
   useEffect(() => {
     if (!successPopup) return;
@@ -104,17 +230,18 @@ function LoginFormContent() {
       }
 
       if (json.needsEmailConfirm) {
-        setMode("login");
+        pendingCredentialsRef.current = { email: trimmedEmail, password };
         setSuccessPopup({
           kind: "confirm_email",
-          title: "Pendaftaran Berhasil",
+          title: "Buka Email untuk Konfirmasi",
           message:
-            "Email konfirmasi telah dikirim ke alamat di atas. Selesaikan 3 langkah berikut sebelum klik Masuk:",
+            "Pendaftaran berhasil. Jangan lanjutkan dari halaman ini dulu, silakan buka kotak masuk email Anda untuk memverifikasi akun:",
           email: trimmedEmail,
         });
         return;
       }
 
+      pendingCredentialsRef.current = null;
       await refresh();
       setSuccessPopup({
         kind: "authenticated",
@@ -124,6 +251,38 @@ function LoginFormContent() {
             ? "Akun Anda langsung aktif. Anda akan diarahkan ke FotoKita..."
             : "Selamat datang kembali di FotoKita. Mengalihkan halaman...",
         email: trimmedEmail,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memproses permintaan.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const loginWithFormValues = async (targetEmail: string, targetPassword: string) => {
+    setSubmitting(true);
+    setError(null);
+    setErrorCode(null);
+    setResendFeedback(null);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail.trim(), password: targetPassword }),
+      });
+      const json = (await res.json()) as { error?: string; code?: string };
+      if (!res.ok) {
+        setErrorCode(json.code ?? null);
+        setSuccessPopup(null);
+        throw new Error(json.error || "Autentikasi gagal diproses.");
+      }
+      pendingCredentialsRef.current = null;
+      await refresh();
+      setSuccessPopup({
+        kind: "authenticated",
+        title: "Berhasil Masuk",
+        message: "Selamat datang kembali di FotoKita. Mengalihkan halaman...",
+        email: targetEmail.trim(),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memproses permintaan.");
@@ -455,7 +614,7 @@ function LoginFormContent() {
                 </div>
               </div>
 
-              {successPopup.kind !== "authenticated" && (
+              {successPopup.kind === "email_confirmed" && (
                 <button
                   type="button"
                   aria-label="Tutup dialog"
@@ -473,11 +632,17 @@ function LoginFormContent() {
             >
               <p className="font-semibold">{successPopup.message}</p>
               {successPopup.kind === "confirm_email" && (
-                <ol className="list-decimal space-y-1.5 pl-5 text-xs font-medium text-slate-800">
-                  {CONFIRM_EMAIL_STEPS.map((stepText) => (
-                    <li key={stepText}>{stepText}</li>
-                  ))}
-                </ol>
+                <>
+                  <ol className="list-decimal space-y-1.5 pl-5 text-xs font-medium text-slate-800">
+                    {CONFIRM_EMAIL_STEPS.map((stepText) => (
+                      <li key={stepText}>{stepText}</li>
+                    ))}
+                  </ol>
+                  <div className="flex items-center gap-2 pt-1 text-xs font-bold text-sky-800">
+                    <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
+                    <span>Menunggu klik verifikasi dari email Anda...</span>
+                  </div>
+                </>
               )}
             </div>
 
@@ -497,13 +662,15 @@ function LoginFormContent() {
             <div className="mt-5 flex flex-col gap-2">
               {successPopup.kind === "confirm_email" ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setSuccessPopup(null)}
-                    className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-sky-700 px-4 text-sm font-bold text-white transition hover:bg-sky-800 active:bg-sky-900"
+                  <a
+                    href="https://mail.google.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white transition hover:bg-sky-800 active:bg-sky-900"
                   >
-                    Mengerti, Lanjut ke Masuk
-                  </button>
+                    <span>Buka Gmail Sekarang</span>
+                    <ExternalLink size={15} aria-hidden="true" />
+                  </a>
                   {successPopup.email && (
                     <button
                       type="button"
@@ -514,18 +681,62 @@ function LoginFormContent() {
                       {resendingEmail ? "Mengirim ulang..." : "Belum masuk? Kirim Ulang Email Konfirmasi"}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("login");
+                      setSuccessPopup(null);
+                    }}
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    Ubah email / kembali ke form masuk
+                  </button>
                 </>
               ) : successPopup.kind === "email_confirmed" ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSuccessPopup(null);
-                    setMode("login");
-                  }}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 active:bg-emerald-900"
-                >
-                  Masuk Sekarang
-                </button>
+                <>
+                  {viewer.user ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        router.push(safeNext);
+                        router.refresh();
+                      }}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 active:bg-emerald-900"
+                    >
+                      Masuk &amp; Lanjutkan ke FotoKita
+                    </button>
+                  ) : email.trim() && password ? (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void loginWithFormValues(email, password)}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 active:bg-emerald-900 disabled:opacity-60"
+                    >
+                      {submitting ? "Sedang Masuk..." : "Masuk Sekarang (Email & Sandi Terisi)"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSuccessPopup(null);
+                        setMode("login");
+                      }}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800 active:bg-emerald-900"
+                    >
+                      Isi Kata Sandi &amp; Masuk
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSuccessPopup(null);
+                      setMode("login");
+                    }}
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:bg-slate-100"
+                  >
+                    Tutup &amp; Lihat Form Masuk
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
