@@ -353,10 +353,14 @@ async function readExistingLdrFrameSelections(): Promise<
   }
 }
 
-export async function getFrameUsageAnalytics(): Promise<FrameUsageAnalyticsSummary> {
+export async function getFrameUsageAnalytics(
+  preloadedAssets?: AssetRecord[] | Promise<AssetRecord[]>,
+): Promise<FrameUsageAnalyticsSummary> {
   const [doc, allAssets, completedLdrSelections] = await Promise.all([
     readTelemetryDoc(),
-    listCatalogAssets(true).catch(() => [] as AssetRecord[]),
+    preloadedAssets
+      ? Promise.resolve(preloadedAssets).catch(() => [] as AssetRecord[])
+      : listCatalogAssets(true).catch(() => [] as AssetRecord[]),
     readExistingLdrFrameSelections(),
   ]);
 

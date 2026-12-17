@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { BarChart3, RefreshCw, Search, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, BarChart3, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
 import type {
   AdminMetricsSummary,
@@ -62,8 +62,22 @@ export default function AdminDashboardClient({
   const [userError, setUserError] = useState<string | null>(null);
   const [userNotice, setUserNotice] = useState<string | null>(null);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
-  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<ProfileRecord | null>(null);
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const didMountUsersSearchRef = useRef(false);
+
+  useEffect(() => {
+    if (!confirmDeleteUser) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && !deletingUserId) {
+        setConfirmDeleteUser(null);
+        setDeleteModalError(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmDeleteUser, deletingUserId]);
 
   const refreshSummary = useCallback(async () => {
     setRefreshingAnalytics(true);
@@ -130,6 +144,10 @@ export default function AdminDashboardClient({
   }, []);
 
   useEffect(() => {
+    if (!didMountUsersSearchRef.current) {
+      didMountUsersSearchRef.current = true;
+      return;
+    }
     const timer = window.setTimeout(() => {
       void fetchUsers(emailQuery);
     }, 220);
@@ -243,6 +261,7 @@ export default function AdminDashboardClient({
   const handleDeleteUser = async (targetUser: ProfileRecord) => {
     if (targetUser.id === currentAdminId) return;
     setDeletingUserId(targetUser.id);
+    setDeleteModalError(null);
     setUserError(null);
     setUserNotice(null);
     try {
@@ -254,11 +273,11 @@ export default function AdminDashboardClient({
         throw new Error(json.error || "Gagal menghapus akun pengguna.");
       }
       setUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
-      setConfirmDeleteUserId(null);
+      setConfirmDeleteUser(null);
       setUserNotice(`Akun "${targetUser.email}" beserta profilnya berhasil dihapus.`);
       void refreshSummary();
     } catch (err) {
-      setUserError(err instanceof Error ? err.message : "Gagal menghapus akun pengguna.");
+      setDeleteModalError(err instanceof Error ? err.message : "Gagal menghapus akun pengguna.");
     } finally {
       setDeletingUserId(null);
     }
@@ -871,8 +890,6 @@ export default function AdminDashboardClient({
                     {users.map((u) => {
                       const isSelf = u.id === currentAdminId;
                       const isBusy = updatingUserId === u.id || deletingUserId === u.id;
-                      const isConfirmingDelete = confirmDeleteUserId === u.id;
-                      const isDeleting = deletingUserId === u.id;
                       return (
                         <tr key={u.id}>
                           <td className="px-3.5 py-3.5">
@@ -941,32 +958,15 @@ export default function AdminDashboardClient({
                               <span className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-xs font-bold text-slate-600">
                                 Akun Aktif
                               </span>
-                            ) : isConfirmingDelete ? (
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={isDeleting}
-                                  onClick={() => void handleDeleteUser(u)}
-                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-red-700 px-3 text-xs font-bold text-white transition hover:bg-red-800 disabled:opacity-60"
-                                >
-                                  <Trash2 size={14} aria-hidden="true" />
-                                  <span>{isDeleting ? "Menghapus..." : "Konfirmasi"}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isDeleting}
-                                  onClick={() => setConfirmDeleteUserId(null)}
-                                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
-                                >
-                                  Batal
-                                </button>
-                              </div>
                             ) : (
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 aria-label={`Hapus akun ${u.email}`}
-                                onClick={() => setConfirmDeleteUserId(u.id)}
+                                onClick={() => {
+                                  setDeleteModalError(null);
+                                  setConfirmDeleteUser(u);
+                                }}
                                 className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 text-xs font-bold text-red-900 transition hover:bg-red-100 disabled:opacity-60"
                               >
                                 <Trash2 size={14} aria-hidden="true" />
@@ -988,6 +988,105 @@ export default function AdminDashboardClient({
       <footer className="mt-10 border-t border-slate-200 bg-white py-6 text-center text-xs font-semibold text-slate-600">
         FotoKita Admin Workspace · Dilindungi verifikasi role server-side.
       </footer>
+
+      {confirmDeleteUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!deletingUserId) {
+              setConfirmDeleteUser(null);
+              setDeleteModalError(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-user-dialog-title"
+            aria-describedby="delete-user-dialog-desc"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-slate-300 bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-red-100 text-red-800">
+                  <AlertTriangle size={20} aria-hidden="true" />
+                </span>
+                <div>
+                  <h3
+                    id="delete-user-dialog-title"
+                    className="text-base font-extrabold text-slate-900"
+                  >
+                    Hapus Akun Pengguna?
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-600">
+                    Tindakan ini permanen dan tidak bisa dibatalkan.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Tutup dialog"
+                disabled={Boolean(deletingUserId)}
+                onClick={() => {
+                  setConfirmDeleteUser(null);
+                  setDeleteModalError(null);
+                }}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              id="delete-user-dialog-desc"
+              className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-800"
+            >
+              <p className="font-extrabold text-slate-900">{confirmDeleteUser.email}</p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {confirmDeleteUser.full_name || "Tanpa nama tampilan"} · Role:{" "}
+                <span className="font-bold uppercase">{confirmDeleteUser.role}</span>
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                Akun autentikasi, data profil, dan riwayat transaksinya akan dihapus dari database.
+              </p>
+            </div>
+
+            {deleteModalError && (
+              <div
+                role="alert"
+                className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-900"
+              >
+                {deleteModalError}
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={Boolean(deletingUserId)}
+                onClick={() => {
+                  setConfirmDeleteUser(null);
+                  setDeleteModalError(null);
+                }}
+                className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingUserId)}
+                onClick={() => void handleDeleteUser(confirmDeleteUser)}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 text-sm font-bold text-white transition hover:bg-red-800 active:bg-red-900 disabled:opacity-60"
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                <span>{deletingUserId ? "Menghapus..." : "Ya, Hapus Akun"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

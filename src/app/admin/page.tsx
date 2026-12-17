@@ -23,11 +23,12 @@ export default async function AdminPage() {
     redirect("/pricing?denied=admin");
   }
 
+  const assetsPromise = listCatalogAssets(true);
   const [summary, assets, users, frameAnalytics] = await Promise.all([
     getAdminMetricsSummary(),
-    listCatalogAssets(true),
+    assetsPromise,
     listProfilesForAdmin(""),
-    getFrameUsageAnalytics(),
+    getFrameUsageAnalytics(assetsPromise),
   ]);
 
   return (

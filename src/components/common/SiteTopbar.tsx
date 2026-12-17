@@ -2,14 +2,25 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Camera, LogOut, Menu, Shield, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Camera, Loader2, LogOut, Menu, Shield, X } from "lucide-react";
 import { useViewer } from "@/hooks/useViewer";
 
 export default function SiteTopbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const { viewer, loading, logout } = useViewer();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null);
+
+  useEffect(() => {
+    if (viewer.isAdmin && !pathname.startsWith("/admin")) {
+      router.prefetch("/admin");
+    }
+  }, [viewer.isAdmin, pathname, router]);
+
+  const isPending = (href: string) =>
+    pendingNav !== null && pendingNav.href === href && pendingNav.from === pathname;
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -72,15 +83,24 @@ export default function SiteTopbar() {
           {viewer.isAdmin && (
             <Link
               href="/admin"
+              onClick={() => {
+                if (!pathname.startsWith("/admin")) {
+                  setPendingNav({ href: "/admin", from: pathname });
+                }
+              }}
               aria-current={pathname.startsWith("/admin") ? "page" : undefined}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition ${
-                pathname.startsWith("/admin")
+                pathname.startsWith("/admin") || isPending("/admin")
                   ? "bg-slate-900 text-white"
                   : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
-              <Shield size={15} aria-hidden="true" />
-              <span>Admin</span>
+              {isPending("/admin") ? (
+                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Shield size={15} aria-hidden="true" />
+              )}
+              <span>{isPending("/admin") ? "Membuka Admin..." : "Admin"}</span>
             </Link>
           )}
         </nav>
@@ -164,11 +184,20 @@ export default function SiteTopbar() {
             {viewer.isAdmin && (
               <Link
                 href="/admin"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  if (!pathname.startsWith("/admin")) {
+                    setPendingNav({ href: "/admin", from: pathname });
+                  }
+                  setMobileOpen(false);
+                }}
                 className="flex min-h-11 items-center gap-2 rounded-xl px-3.5 text-sm font-bold text-slate-800 hover:bg-slate-100"
               >
-                <Shield size={16} aria-hidden="true" />
-                <span>Admin Dashboard</span>
+                {isPending("/admin") ? (
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Shield size={16} aria-hidden="true" />
+                )}
+                <span>{isPending("/admin") ? "Membuka Admin..." : "Admin Dashboard"}</span>
               </Link>
             )}
             <div className="mt-2 border-t border-slate-200 pt-2">

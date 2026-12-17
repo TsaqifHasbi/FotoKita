@@ -33,7 +33,7 @@ Dokumen ini berisi panduan dari awal sampai akhir untuk menghubungkan **FotoKita
          1. Buka `https://console.cloud.google.com`, buat/pilih project `FotoKita`.
          2. Buka **APIs & Services -> OAuth consent screen**, pilih **External**, isi nama aplikasi `FotoKita` serta email Anda, simpan, lalu klik **Publish App** pada menu Audience agar semua akun Google dapat login.
          3. Buka **Credentials -> + Create Credentials -> OAuth client ID**, pilih **Web application**.
-         4. Pada **Authorized JavaScript origins**, tambahkan `http://localhost:3000` dan `https://foto-kita-drab.vercel.app` (tanpa path dan tanpa `/` di akhir).
+         4. Pada **Authorized JavaScript origins**, tambahkan `http://localhost:3000` dan `https://foto-kita-photobooth.vercel.app` (tanpa path dan tanpa `/` di akhir).
          5. Pada **Authorized redirect URIs**, klik **+ Add URI** dan masukkan Callback URL dari halaman Google Provider Supabase Anda:
             `https://<PROJECT_ID_SUPABASE>.supabase.co/auth/v1/callback`
          6. Klik **Create**, lalu salin **Client ID** dan **Client Secret** ke halaman Provider Google di Supabase dan klik **Save**.
@@ -128,7 +128,7 @@ Pastikan jangan pernah menaruh secret key asli di dalam `.env.example` atau `DEP
 
 4. **Jalankan Deploy**
    - Klik tombol **Deploy**.
-   - Tunggu proses build sekitar 1 sampai 2 menit hingga selesai dan muncul domain publik aplikasi Anda (`https://foto-kita-drab.vercel.app`).
+   - Tunggu proses build sekitar 1 sampai 2 menit hingga selesai dan muncul domain publik aplikasi Anda (`https://foto-kita-photobooth.vercel.app`).
    - Vercel juga otomatis mengaktifkan jadwal Cron harian (`0 3 * * *` dari `vercel.json`) ke endpoint `/api/cron/cleanup-drafts` untuk membersihkan draft LDR yang sudah kedaluwarsa.
 
 ---
@@ -140,14 +140,14 @@ Agar fitur login, register, dan redirect OAuth bekerja di domain publik Vercel (
 1. **Atur URL Configuration di Supabase**
    - Buka dashboard **Supabase -> Authentication -> URL Configuration**.
    - Ubah **Site URL** menjadi URL Vercel Anda (tanpa garis miring di akhir):
-     `https://foto-kita-drab.vercel.app`
+     `https://foto-kita-photobooth.vercel.app`
    - Pada bagian **Redirect URLs**, klik **Add URL** lalu masukkan:
-     `https://foto-kita-drab.vercel.app/api/auth/callback`
+     `https://foto-kita-photobooth.vercel.app/api/auth/callback`
    - *(Opsional: Anda juga boleh menambahkan `http://localhost:3000/api/auth/callback` di daftar Redirect URLs agar login dari laptop tetap bisa dipakai bersamaan).*
    - Klik **Save changes**.
 
 2. **Login Pertama Sebagai Admin di Web Production**
-   - Buka `https://foto-kita-drab.vercel.app/login`.
+   - Buka `https://foto-kita-photobooth.vercel.app/login`.
    - Daftar atau masuk memakai email yang terdaftar pada `ADMIN_EMAILS`.
    - Verifikasi:
      - Badge **Admin** muncul di navbar atas.
@@ -160,8 +160,8 @@ Agar fitur login, register, dan redirect OAuth bekerja di domain publik Vercel (
 
 ### A. Mengaktifkan Pembayaran Otomatis QRIS / E-Wallet (Opsional)
 Tanpa payment gateway pun web tetap berjalan penuh dan Anda bisa mengaktifkan status **Pro** user secara manual dari halaman `/admin`. Jika suatu saat ingin mengaktifkan checkout otomatis:
-- **Midtrans Snap:** isi `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, dan `MIDTRANS_IS_PRODUCTION` di **Vercel -> Settings -> Environment Variables**, lalu arahkan Payment Notification URL di dashboard Midtrans ke `https://foto-kita-drab.vercel.app/api/webhooks/payment`.
-- **Mayar:** isi `MAYAR_API_KEY` dan `MAYAR_WEBHOOK_SECRET` di Vercel, lalu arahkan Webhook URL di dashboard Mayar ke `https://foto-kita-drab.vercel.app/api/webhooks/payment`.
+- **Midtrans Snap:** isi `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, dan `MIDTRANS_IS_PRODUCTION` di **Vercel -> Settings -> Environment Variables**, lalu arahkan Payment Notification URL di dashboard Midtrans ke `https://foto-kita-photobooth.vercel.app/api/webhooks/payment`.
+- **Mayar:** isi `MAYAR_API_KEY` dan `MAYAR_WEBHOOK_SECRET` di Vercel, lalu arahkan Webhook URL di dashboard Mayar ke `https://foto-kita-photobooth.vercel.app/api/webhooks/payment`.
 - Setelah menambah/mengubah Environment Variables di Vercel, buka tab **Deployments** -> klik titik tiga pada deployment paling atas -> pilih **Redeploy** agar variabel baru aktif.
 
 ### B. Cara Update Fitur / Tampilan Setelah Web Online

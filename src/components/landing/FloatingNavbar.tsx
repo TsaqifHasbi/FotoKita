@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, Menu, Shield, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Camera, Loader2, Menu, Shield, X } from "lucide-react";
 import { useViewer } from "@/hooks/useViewer";
 
 const LINKS = [
@@ -14,9 +15,21 @@ const LINKS = [
 ];
 
 export default function FloatingNavbar() {
+  const pathname = usePathname();
+  const router = useRouter();
   const { viewer, loading } = useViewer();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (viewer.isAdmin) {
+      router.prefetch("/admin");
+    }
+  }, [viewer.isAdmin, router]);
+
+  const isPending = (href: string) =>
+    pendingNav !== null && pendingNav.href === href && pendingNav.from === pathname;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -78,10 +91,19 @@ export default function FloatingNavbar() {
             <li>
               <Link
                 href="/admin"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold text-slate-800 transition hover:bg-slate-100 active:bg-slate-200"
+                onClick={() => setPendingNav({ href: "/admin", from: pathname })}
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition ${
+                  isPending("/admin")
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-800 hover:bg-slate-100 active:bg-slate-200"
+                }`}
               >
-                <Shield size={15} aria-hidden="true" />
-                <span>Admin</span>
+                {isPending("/admin") ? (
+                  <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Shield size={15} aria-hidden="true" />
+                )}
+                <span>{isPending("/admin") ? "Membuka Admin..." : "Admin"}</span>
               </Link>
             </li>
           )}
@@ -164,11 +186,18 @@ export default function FloatingNavbar() {
               <li>
                 <Link
                   href="/admin"
-                  onClick={() => setMenuOpen(false)}
+                  onClick={() => {
+                    setPendingNav({ href: "/admin", from: pathname });
+                    setMenuOpen(false);
+                  }}
                   className="flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold text-slate-900 hover:bg-slate-100 active:bg-slate-200"
                 >
-                  <Shield size={15} aria-hidden="true" />
-                  <span>Admin Dashboard</span>
+                  {isPending("/admin") ? (
+                    <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Shield size={15} aria-hidden="true" />
+                  )}
+                  <span>{isPending("/admin") ? "Membuka Admin..." : "Admin Dashboard"}</span>
                 </Link>
               </li>
             )}
