@@ -36,7 +36,10 @@ export async function POST(request: Request) {
       const msg = error.message.toLowerCase();
       if (error.status === 429 || msg.includes("rate limit") || msg.includes("security purposes") || msg.includes("seconds")) {
         return NextResponse.json(
-          { error: "Tunggu sekitar 60 detik sebelum mengirim ulang email konfirmasi." },
+          {
+            error:
+              "Kuota pengiriman email konfirmasi sedang limit (maksimal 2 email per jam). Coba kirim ulang lagi sekitar 1 jam lagi atau langsung masuk menggunakan Google.",
+          },
           { status: 429 },
         );
       }

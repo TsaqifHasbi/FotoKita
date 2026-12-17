@@ -51,7 +51,7 @@ export async function POST(request: Request) {
           return NextResponse.json(
             {
               error:
-                "Batas pengiriman email verifikasi sementara tercapai. Tunggu beberapa menit, gunakan Lanjutkan dengan Google, atau matikan Confirm Email di pengaturan Supabase.",
+                "Kuota pengiriman email konfirmasi sedang mencapai batas (maksimal 2 email per jam). Silakan coba daftar lagi sekitar 1 jam lagi atau langsung masuk menggunakan tombol Lanjutkan dengan Google.",
             },
             { status: 429 },
           );

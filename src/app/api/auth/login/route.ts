@@ -41,7 +41,10 @@ export async function POST(request: Request) {
         }
         if (error.status === 429 || msg.includes("rate limit") || msg.includes("too many")) {
           return NextResponse.json(
-            { error: "Terlalu banyak percobaan login. Tunggu beberapa saat lalu coba lagi." },
+            {
+              error:
+                "Percobaan masuk sedang terkena limit sementara. Coba lagi beberapa saat atau gunakan Lanjutkan dengan Google.",
+            },
             { status: 429 },
           );
         }
