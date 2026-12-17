@@ -1,18 +1,30 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Minus } from "lucide-react";
+import { QRCodeCanvas } from "qrcode.react";
+import {
+  Building2,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  Minus,
+  QrCode,
+  X,
+} from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
 import { useViewer } from "@/hooks/useViewer";
 import { formatIdr, SUBSCRIPTION_PLANS } from "@/lib/saas/plans";
-import type { PlanId, TransactionRecord } from "@/types/saas";
+import { buildDynamicQrisPayload } from "@/lib/saas/qrisDynamic";
+import type { PaymentMethodRecord, PlanId, TransactionRecord } from "@/types/saas";
 
 interface CheckoutResult {
   transaction: TransactionRecord;
   gateway: "midtrans" | "mayar" | "sandbox";
   redirectUrl: string | null;
+  paymentMethods?: PaymentMethodRecord[];
   allowDevMock: boolean;
 }
 
@@ -110,13 +122,84 @@ function PricingContent() {
   const [checkingOut, setCheckingOut] = useState(false);
   const [mockSettling, setMockSettling] = useState(false);
   const [checkoutData, setCheckoutData] = useState<CheckoutResult | null>(null);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([]);
+  const [selectedMethodId, setSelectedMethodId] = useState<string>("");
+  const [senderName, setSenderName] = useState("");
+  const [confirmingPay, setConfirmingPay] = useState(false);
+  const [userConfirmedRef, setUserConfirmedRef] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successNote, setSuccessNote] = useState<string | null>(
     paidRef ? `Pembayaran ${paidRef} diterima. Status akun diperbarui setelah webhook terverifikasi.` : null,
   );
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/payment-methods", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json: { methods?: PaymentMethodRecord[] }) => {
+        if (cancelled || !Array.isArray(json.methods)) return;
+        setPaymentMethods(json.methods);
+        if (json.methods.length > 0) {
+          const preferred = json.methods.find((m) => m.kind === "qris") ?? json.methods[0];
+          setSelectedMethodId((prev) => prev || preferred.id);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const activePlan = SUBSCRIPTION_PLANS[selectedPlan];
   const isAlreadyPro = viewer.tier === "pro" || viewer.tier === "admin";
+  const activeMethod =
+    paymentMethods.find((m) => m.id === selectedMethodId) ?? paymentMethods[0] ?? null;
+  const dynamicQrisValue =
+    checkoutData && activeMethod?.kind === "qris" && activeMethod.qrisPayload
+      ? buildDynamicQrisPayload(activeMethod.qrisPayload, checkoutData.transaction.amount)
+      : null;
+
+  const copyValue = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      /* ignore clipboard denial */
+    }
+  };
+
+  const downloadDynamicQr = (refCode: string, label: string, amount: number) => {
+    const qrCanvas = document.getElementById("pricing-dynamic-qr-box")?.querySelector("canvas");
+    if (!qrCanvas) return;
+    const pad = 32;
+    const out = document.createElement("canvas");
+    out.width = qrCanvas.width + pad * 2;
+    out.height = qrCanvas.height + pad * 2 + 64;
+    const ctx = out.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(qrCanvas, pad, pad);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "800 18px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${label} - ${formatIdr(amount)}`, out.width / 2, qrCanvas.height + pad + 26);
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.fillStyle = "#475569";
+    ctx.fillText(`Ref: ${refCode}`, out.width / 2, qrCanvas.height + pad + 48);
+
+    const a = document.createElement("a");
+    a.href = out.toDataURL("image/png");
+    a.download = `fotokita-qris-${refCode.slice(0, 10)}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    out.width = 0;
+    out.height = 0;
+  };
 
   const handleStartCheckout = async () => {
     if (!viewer.user) {
@@ -127,6 +210,7 @@ function PricingContent() {
     setCheckingOut(true);
     setError(null);
     setSuccessNote(null);
+    setUserConfirmedRef(null);
 
     try {
       const res = await fetch("/api/checkout", {
@@ -139,14 +223,51 @@ function PricingContent() {
         throw new Error(json.error || "Gagal membuat tagihan pembayaran.");
       }
 
+      if (Array.isArray(json.paymentMethods)) {
+        setPaymentMethods(json.paymentMethods);
+        if (json.paymentMethods.length > 0) {
+          const preferred =
+            json.paymentMethods.find((m) => m.kind === "qris") ?? json.paymentMethods[0];
+          setSelectedMethodId((prev) =>
+            json.paymentMethods!.some((m) => m.id === prev) ? prev : preferred.id,
+          );
+        }
+      }
       setCheckoutData(json);
-      if (json.redirectUrl && !json.allowDevMock) {
+      setCheckoutModalOpen(true);
+      if (json.redirectUrl && !json.allowDevMock && (!json.paymentMethods || json.paymentMethods.length === 0)) {
         window.location.assign(json.redirectUrl);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Terjadi kendala saat membuat checkout.");
     } finally {
       setCheckingOut(false);
+    }
+  };
+
+  const handleConfirmManualPayment = async () => {
+    if (!checkoutData) return;
+    setConfirmingPay(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/checkout/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentRef: checkoutData.transaction.payment_ref,
+          methodId: activeMethod?.id ?? null,
+          senderName: senderName.trim() || null,
+        }),
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Gagal mengirim konfirmasi pembayaran.");
+      }
+      setUserConfirmedRef(checkoutData.transaction.payment_ref);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal mengirim konfirmasi pembayaran.");
+    } finally {
+      setConfirmingPay(false);
     }
   };
 
@@ -248,7 +369,7 @@ function PricingContent() {
           </div>
 
           <p className="text-xs font-semibold text-slate-600">
-            Mendukung pembayaran QRIS & e-wallet Indonesia via Midtrans atau Mayar.
+            Mendukung pembayaran QRIS &amp; transfer bank dengan nominal otomatis tampil saat checkout.
           </p>
         </div>
 
@@ -392,42 +513,15 @@ function PricingContent() {
                     : "Pilih Pro Bulanan (Rp 39.000)"}
               </button>
 
-              {checkoutData && (
-                <div className="space-y-3 rounded-xl border border-slate-300 bg-slate-50 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-slate-800">
-                      Ref: {checkoutData.transaction.payment_ref}
-                    </span>
-                    <span className="rounded-md bg-amber-100 px-2 py-0.5 font-extrabold text-amber-900">
-                      Menunggu Pembayaran
-                    </span>
-                  </div>
-
-                  {checkoutData.redirectUrl ? (
-                    <a
-                      href={checkoutData.redirectUrl}
-                      className="flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800"
-                    >
-                      Buka Halaman Pembayaran ({checkoutData.gateway})
-                    </a>
-                  ) : (
-                    <p className="text-xs text-slate-700">
-                      Transaksi tercatat di database. Hubungkan MIDTRANS_SERVER_KEY atau
-                      MAYAR_API_KEY di environment produksi untuk mengarahkan ke halaman QRIS.
-                    </p>
-                  )}
-
-                  {(allowDevMock || checkoutData.allowDevMock) && (
-                    <button
-                      type="button"
-                      disabled={mockSettling}
-                      onClick={() => void handleMockPaymentSuccess()}
-                      className="flex min-h-11 w-full items-center justify-center rounded-xl border border-emerald-700 bg-emerald-700 px-4 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60"
-                    >
-                      {mockSettling ? "Mengaktifkan Pro..." : "Mock Payment Success (Dev Only)"}
-                    </button>
-                  )}
-                </div>
+              {checkoutData && !checkoutModalOpen && (
+                <button
+                  type="button"
+                  onClick={() => setCheckoutModalOpen(true)}
+                  className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-slate-50 px-4 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                >
+                  Buka Tagihan Aktif ({formatIdr(checkoutData.transaction.amount)} · Ref:{" "}
+                  {checkoutData.transaction.payment_ref})
+                </button>
               )}
             </div>
           </article>
@@ -486,6 +580,286 @@ function PricingContent() {
       <footer className="mt-10 border-t border-slate-200 bg-white py-6 text-center text-xs font-semibold text-slate-600">
         FotoKita Photobooth Studio. Seluruh pemrosesan kamera berjalan lokal di browser pengguna.
       </footer>
+
+      {checkoutData && checkoutModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/55 p-4 backdrop-blur-xs"
+          onClick={() => setCheckoutModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="checkout-dialog-title"
+            onClick={(e) => e.stopPropagation()}
+            className="my-auto max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-300 bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="checkout-dialog-title" className="text-lg font-extrabold text-slate-900">
+                  Pembayaran {SUBSCRIPTION_PLANS[checkoutData.transaction.plan_name].name}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void copyValue("ref", checkoutData.transaction.payment_ref)}
+                  className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-bold text-slate-800 hover:bg-slate-100"
+                >
+                  <span>Ref: {checkoutData.transaction.payment_ref}</span>
+                  <Copy size={12} aria-hidden="true" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Tutup dialog pembayaran"
+                onClick={() => setCheckoutModalOpen(false)}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {/* Total Nominal Box */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+                <div>
+                  <p className="text-xs font-bold text-slate-700">Total Nominal yang Harus Dibayar</p>
+                  <p className="mt-0.5 text-3xl font-extrabold tracking-tight text-slate-900">
+                    {formatIdr(checkoutData.transaction.amount)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copyValue("amount", String(checkoutData.transaction.amount))
+                  }
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100"
+                >
+                  {copiedKey === "amount" ? (
+                    <CheckCircle2 size={14} className="text-emerald-700" aria-hidden="true" />
+                  ) : (
+                    <Copy size={14} aria-hidden="true" />
+                  )}
+                  <span>{copiedKey === "amount" ? "Tersalin" : "Salin Nominal"}</span>
+                </button>
+              </div>
+
+              {paymentMethods.length > 0 ? (
+                <div className="space-y-3">
+                  <div>
+                    <p className="mb-1.5 text-xs font-extrabold text-slate-800">
+                      Pilih Opsi Pembayaran (QRIS / Bank)
+                    </p>
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {paymentMethods.map((m) => {
+                        const selected = activeMethod?.id === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setSelectedMethodId(m.id)}
+                            className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                              selected
+                                ? "border-slate-900 bg-slate-900 text-white"
+                                : "border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
+                            }`}
+                          >
+                            {m.kind === "qris" ? (
+                              <QrCode size={15} className="shrink-0" aria-hidden="true" />
+                            ) : (
+                              <Building2 size={15} className="shrink-0" aria-hidden="true" />
+                            )}
+                            <span className="truncate">{m.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {activeMethod && activeMethod.kind === "qris" && (
+                    <div className="space-y-2.5 rounded-xl border border-slate-300 bg-slate-50/70 p-4 text-center">
+                      <p className="text-sm font-extrabold text-slate-900">{activeMethod.name}</p>
+                      {activeMethod.accountHolder && (
+                        <p className="text-xs font-semibold text-slate-600">
+                          a.n. {activeMethod.accountHolder}
+                        </p>
+                      )}
+
+                      {dynamicQrisValue ? (
+                        <div className="flex flex-col items-center gap-2.5">
+                          <div
+                            id="pricing-dynamic-qr-box"
+                            className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs"
+                          >
+                            <QRCodeCanvas
+                              value={dynamicQrisValue}
+                              size={210}
+                              level="M"
+                              includeMargin={false}
+                            />
+                          </div>
+                          <p className="rounded-lg bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+                            Nominal {formatIdr(checkoutData.transaction.amount)} otomatis terisi
+                            saat QR di-scan
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadDynamicQr(
+                                checkoutData.transaction.payment_ref,
+                                activeMethod.name,
+                                checkoutData.transaction.amount,
+                              )
+                            }
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                          >
+                            <Download size={14} aria-hidden="true" />
+                            <span>Unduh QRIS</span>
+                          </button>
+                        </div>
+                      ) : activeMethod.qrisImageUrl ? (
+                        <div className="flex flex-col items-center gap-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={activeMethod.qrisImageUrl}
+                            alt={`QRIS ${activeMethod.name}`}
+                            className="max-h-60 w-auto rounded-xl border border-slate-200 bg-white object-contain p-1"
+                          />
+                          <p className="text-xs font-semibold text-slate-700">
+                            Scan QRIS di atas lalu masukkan nominal{" "}
+                            <strong className="text-slate-900">
+                              {formatIdr(checkoutData.transaction.amount)}
+                            </strong>
+                          </p>
+                        </div>
+                      ) : null}
+
+                      {activeMethod.instructions && (
+                        <p className="text-xs text-slate-600">{activeMethod.instructions}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {activeMethod && activeMethod.kind === "bank" && (
+                    <div className="space-y-2.5 rounded-xl border border-slate-300 bg-slate-50/70 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-extrabold text-slate-900">{activeMethod.name}</p>
+                        <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                          Transfer Bank
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                        <div>
+                          <p className="text-[11px] font-semibold text-slate-600">
+                            Nomor Rekening / Tujuan
+                          </p>
+                          <p className="font-mono text-base font-extrabold text-slate-900">
+                            {activeMethod.accountNumber}
+                          </p>
+                          {activeMethod.accountHolder && (
+                            <p className="text-xs font-semibold text-slate-700">
+                              a.n. {activeMethod.accountHolder}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void copyValue("rek", activeMethod.accountNumber)}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                        >
+                          {copiedKey === "rek" ? (
+                            <CheckCircle2
+                              size={14}
+                              className="text-emerald-700"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Copy size={14} aria-hidden="true" />
+                          )}
+                          <span>{copiedKey === "rek" ? "Tersalin" : "Salin No. Rek"}</span>
+                        </button>
+                      </div>
+                      {activeMethod.instructions && (
+                        <p className="text-xs text-slate-600">{activeMethod.instructions}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {userConfirmedRef === checkoutData.transaction.payment_ref ? (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs font-bold text-emerald-900"
+                    >
+                      Menunggu Verifikasi Admin: konfirmasi pembayaran Ref{" "}
+                      {checkoutData.transaction.payment_ref} sudah terkirim.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <label
+                        htmlFor="pay-sender-name"
+                        className="block text-xs font-bold text-slate-800"
+                      >
+                        Nama Pengirim / Akun E-Wallet (opsional)
+                      </label>
+                      <input
+                        id="pay-sender-name"
+                        type="text"
+                        value={senderName}
+                        onChange={(e) => setSenderName(e.target.value)}
+                        placeholder="Contoh: Tsaqif Hasbi / GoPay 0812..."
+                        className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        disabled={confirmingPay}
+                        onClick={() => void handleConfirmManualPayment()}
+                        className="flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        {confirmingPay
+                          ? "Mengirim Konfirmasi..."
+                          : "Saya Sudah Bayar / Konfirmasi Pembayaran"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : checkoutData.redirectUrl ? (
+                <a
+                  href={checkoutData.redirectUrl}
+                  className="flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  Buka Halaman Pembayaran ({checkoutData.gateway})
+                </a>
+              ) : (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
+                  Tagihan dibuat dengan nominal{" "}
+                  <strong>{formatIdr(checkoutData.transaction.amount)}</strong>. Admin belum
+                  menambahkan opsi QRIS atau rekening bank di halaman /admin.
+                </p>
+              )}
+
+              {checkoutData.redirectUrl && paymentMethods.length > 0 && (
+                <a
+                  href={checkoutData.redirectUrl}
+                  className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                >
+                  Atau Bayar Otomatis via {checkoutData.gateway}
+                </a>
+              )}
+
+              {(allowDevMock || checkoutData.allowDevMock) && (
+                <button
+                  type="button"
+                  disabled={mockSettling}
+                  onClick={() => void handleMockPaymentSuccess()}
+                  className="flex min-h-11 w-full items-center justify-center rounded-xl border border-emerald-700 bg-emerald-700 px-4 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {mockSettling ? "Mengaktifkan Pro..." : "Mock Payment Success (Dev Only)"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

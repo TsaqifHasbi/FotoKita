@@ -65,7 +65,13 @@ export interface AdminMetricsSummary {
   totalAssets: number;
 }
 
-export type FrameAnalyticsCategory = "pattern" | "solid" | "gradient" | "custom";
+export type FrameAnalyticsCategory =
+  | "pattern"
+  | "club"
+  | "hero"
+  | "solid"
+  | "gradient"
+  | "custom";
 
 export interface FrameUsageAnalyticsItem {
   key: string;
@@ -93,4 +99,35 @@ export interface FrameUsageAnalyticsSummary {
     percentage: number;
   }>;
   items: FrameUsageAnalyticsItem[];
+}
+
+export type PaymentMethodKind = "qris" | "bank";
+
+export interface PaymentMethodRecord {
+  id: string;
+  kind: PaymentMethodKind;
+  name: string;
+  accountNumber: string;
+  accountHolder: string;
+  qrisImageUrl: string | null;
+  qrisPayload: string | null;
+  instructions: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface TransactionPaymentMeta {
+  paymentRef: string;
+  methodId: string | null;
+  methodLabel: string | null;
+  senderName: string | null;
+  userConfirmedAt: string | null;
+}
+
+export interface AdminTransactionView extends TransactionRecord {
+  userEmail: string;
+  userFullName: string | null;
+  methodLabel: string | null;
+  senderName: string | null;
+  userConfirmedAt: string | null;
 }

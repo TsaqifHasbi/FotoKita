@@ -78,9 +78,12 @@ export interface LogoTilingOptions {
   logoSpacing?: number;
 }
 
+export type PatternCategory = "paper" | "club" | "hero";
+
 export interface PatternPreset {
   id: string;
   name: string;
+  patternCategory: PatternCategory;
   bg: string;
   fg: string;
   text: string;
@@ -91,14 +94,15 @@ export interface PatternPreset {
 }
 
 export const PATTERN_PRESETS: PatternPreset[] = [
-  { id: "pastel-grid", name: "Pastel Grid", bg: "#f0f7ff", fg: "#bfdbfe", text: "#1e3a8a" },
-  { id: "polka", name: "Polka Dots", bg: "#fff1f2", fg: "#fda4af", text: "#9f1239" },
-  { id: "checker", name: "Y2K Checker", bg: "#ede9fe", fg: "#c4b5fd", text: "#4c1d95" },
-  { id: "stripes", name: "Candy Stripes", bg: "#fefce8", fg: "#fbcfe8", text: "#831843" },
-  { id: "confetti", name: "Starry Confetti", bg: "#0f172a", fg: "#fde68a", text: "#f8fafc" },
+  { id: "pastel-grid", name: "Pastel Grid", patternCategory: "paper", bg: "#f0f7ff", fg: "#bfdbfe", text: "#1e3a8a" },
+  { id: "polka", name: "Polka Dots", patternCategory: "paper", bg: "#fff1f2", fg: "#fda4af", text: "#9f1239" },
+  { id: "checker", name: "Y2K Checker", patternCategory: "paper", bg: "#ede9fe", fg: "#c4b5fd", text: "#4c1d95" },
+  { id: "stripes", name: "Candy Stripes", patternCategory: "paper", bg: "#fefce8", fg: "#fbcfe8", text: "#831843" },
+  { id: "confetti", name: "Starry Confetti", patternCategory: "paper", bg: "#0f172a", fg: "#fde68a", text: "#f8fafc" },
   {
     id: "fcb-blaugrana",
     name: "Barcelona",
+    patternCategory: "club",
     bg: "#004d98",
     fg: "#a50044",
     text: "#fef08a",
@@ -113,6 +117,7 @@ export const PATTERN_PRESETS: PatternPreset[] = [
   {
     id: "mu-red-devils",
     name: "Man. United",
+    patternCategory: "club",
     bg: "#b91c1c",
     fg: "#facc15",
     text: "#fef9c3",
@@ -127,6 +132,7 @@ export const PATTERN_PRESETS: PatternPreset[] = [
   {
     id: "rm-los-blancos",
     name: "Real Madrid",
+    patternCategory: "club",
     bg: "#f8fafc",
     fg: "#d97706",
     text: "#1e3a8a",
@@ -137,6 +143,7 @@ export const PATTERN_PRESETS: PatternPreset[] = [
   {
     id: "dr-doom",
     name: "Dr. Doom",
+    patternCategory: "hero",
     bg: "#14532d",
     fg: "#94a3b8",
     text: "#fef08a",
@@ -147,6 +154,7 @@ export const PATTERN_PRESETS: PatternPreset[] = [
   {
     id: "iron-man",
     name: "Iron Man",
+    patternCategory: "hero",
     bg: "#7f1d1d",
     fg: "#facc15",
     text: "#fef08a",
@@ -161,6 +169,7 @@ export const PATTERN_PRESETS: PatternPreset[] = [
   {
     id: "captain-america",
     name: "Capt. America",
+    patternCategory: "hero",
     bg: "#1e3a8a",
     fg: "#ef4444",
     text: "#f8fafc",
@@ -171,6 +180,28 @@ export const PATTERN_PRESETS: PatternPreset[] = [
       label: "Captain America icon by Icons8",
       url: "https://icons8.com/icon/33062/captain-america",
     },
+  },
+];
+
+export const PATTERN_CATEGORY_GROUPS: ReadonlyArray<{
+  id: PatternCategory;
+  title: string;
+  items: PatternPreset[];
+}> = [
+  {
+    id: "paper",
+    title: "Pola kertas",
+    items: PATTERN_PRESETS.filter((p) => p.patternCategory === "paper"),
+  },
+  {
+    id: "club",
+    title: "Klub sepakbola",
+    items: PATTERN_PRESETS.filter((p) => p.patternCategory === "club"),
+  },
+  {
+    id: "hero",
+    title: "Karakter & Hero",
+    items: PATTERN_PRESETS.filter((p) => p.patternCategory === "hero"),
   },
 ];
 

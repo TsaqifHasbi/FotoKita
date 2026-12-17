@@ -20,10 +20,14 @@ import {
   autoContrastTextColor,
   DEFAULT_PATTERN_LOGO_SIZE,
   DEFAULT_PATTERN_LOGO_SPACING,
+  frameCss,
   normalizeHexColor,
+  PATTERN_CATEGORY_GROUPS,
   PATTERN_PRESETS,
   type ClubAnthemId,
+  type PatternPreset,
 } from "@/lib/canvas/framePresets";
+import type { FrameStyle } from "@/types/photobooth";
 
 export type AnimationExportMode = "strip-cycle" | "slide-focus";
 
@@ -322,6 +326,95 @@ export function PatternColorControls({
         </div>
       </div>
     </div>
+  );
+}
+
+export function SeparatedPatternControls({
+  frameStyle,
+  idPrefix,
+  onSelectPattern,
+  onChangePatternColors,
+  onResetPatternColors,
+  onChangeLogoTiling,
+}: {
+  frameStyle: FrameStyle;
+  idPrefix: string;
+  onSelectPattern: (preset: PatternPreset) => void;
+  onChangePatternColors: (bg: string, fg: string, textColor: string) => void;
+  onResetPatternColors: (presetText: string) => void;
+  onChangeLogoTiling: (patch: { patternLogoSize?: number; patternLogoSpacing?: number }) => void;
+}) {
+  const isPattern = frameStyle.type === "pattern";
+  const activePreset = isPattern
+    ? PATTERN_PRESETS.find((p) => p.id === frameStyle.value)
+    : undefined;
+  const activeCategory = activePreset?.patternCategory;
+
+  return (
+    <>
+      {PATTERN_CATEGORY_GROUPS.map((group) => (
+        <div key={group.id}>
+          <h3 className="mb-2 text-xs font-extrabold text-slate-800">{group.title}</h3>
+          <div className="flex flex-wrap gap-2">
+            {group.items.map((p) => {
+              const active = isPattern && frameStyle.value === p.id;
+              const customBg = active && !p.anthemId ? frameStyle.patternBg : undefined;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onSelectPattern(p)}
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-bold transition ${
+                    active
+                      ? "border-sky-700 ring-2 ring-sky-700/30"
+                      : "border-slate-300 hover:border-slate-600"
+                  }`}
+                  style={{
+                    background: customBg ?? frameCss("pattern", p.id),
+                    color: customBg ? frameStyle.textColor : p.text,
+                  }}
+                >
+                  {p.logoUrl && (
+                    <Image
+                      src={p.logoUrl}
+                      alt=""
+                      width={18}
+                      height={18}
+                      unoptimized
+                      className="h-[18px] w-[18px] shrink-0 object-contain"
+                    />
+                  )}
+                  <span>{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {group.id === "paper" && activeCategory === "paper" && (
+            <PatternColorControls
+              idPrefix={idPrefix}
+              isPattern={isPattern}
+              patternId={frameStyle.value}
+              patternBg={frameStyle.patternBg}
+              patternFg={frameStyle.patternFg}
+              onChangeColors={onChangePatternColors}
+              onResetColors={onResetPatternColors}
+            />
+          )}
+
+          {group.id !== "paper" && activeCategory === group.id && (
+            <ClubAnthemControls
+              idPrefix={idPrefix}
+              isPattern={isPattern}
+              patternId={frameStyle.value}
+              logoSize={frameStyle.patternLogoSize}
+              logoSpacing={frameStyle.patternLogoSpacing}
+              onChangeLogoTiling={onChangeLogoTiling}
+            />
+          )}
+        </div>
+      ))}
+    </>
   );
 }
 

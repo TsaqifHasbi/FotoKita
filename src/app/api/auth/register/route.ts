@@ -28,15 +28,26 @@ export async function POST(request: Request) {
 
     if (isSupabaseAuthConfigured()) {
       const supabase = await createSupabaseRouteClient();
+      const callbackUrl = new URL(
+        "/api/auth/callback?next=/login%3Fconfirmed%3D1",
+        request.url,
+      ).toString();
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
+          emailRedirectTo: callbackUrl,
           data: { full_name: fullName || null },
         },
       });
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return NextResponse.json(
+          { error: "Email tersebut sudah terdaftar. Silakan langsung masuk." },
+          { status: 400 },
+        );
       }
       const needsEmailConfirm = Boolean(data.user && !data.session);
       const viewer = await getServerViewer();

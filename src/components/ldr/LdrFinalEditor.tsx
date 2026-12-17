@@ -7,7 +7,6 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   Check,
@@ -28,9 +27,8 @@ import {
 } from "lucide-react";
 import {
   AnimatedMomentExportBox,
-  ClubAnthemControls,
   CustomColorControls,
-  PatternColorControls,
+  SeparatedPatternControls,
   StickerPickerPanel,
   type AnimationExportMode,
 } from "@/components/common/FrameExtrasSection";
@@ -40,7 +38,6 @@ import { FILTERS } from "@/lib/canvas/filters";
 import {
   frameCss,
   GRADIENT_PRESETS,
-  PATTERN_PRESETS,
   SOLID_PRESETS,
 } from "@/lib/canvas/framePresets";
 import { LAYOUTS } from "@/lib/canvas/layouts";
@@ -1008,105 +1005,54 @@ export default function LdrFinalEditor({
               </div>
             </div>
 
-            <div>
-              <h3 className="mb-2 text-xs font-extrabold text-slate-800">
-                Pola kertas
-              </h3>
-              <div className="flex flex-wrap gap-2">
-                {PATTERN_PRESETS.map((p) => {
-                  const active =
-                    editorState.frameStyle.type === "pattern" &&
-                    editorState.frameStyle.value === p.id;
-                  const customBg =
-                    active && !p.anthemId ? editorState.frameStyle.patternBg : undefined;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() =>
-                        setEditorState((prev) => ({
-                          ...prev,
-                          frameStyle: {
-                            ...prev.frameStyle,
-                            type: "pattern",
-                            value: p.id,
-                            textColor: p.text,
-                            patternBg: undefined,
-                            patternFg: undefined,
-                          },
-                        }))
-                      }
-                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-bold ${
-                        active
-                          ? "border-sky-700 ring-2 ring-sky-700/30"
-                          : "border-slate-300 hover:border-slate-600"
-                      }`}
-                      style={{
-                        background: customBg ?? frameCss("pattern", p.id),
-                        color: customBg ? editorState.frameStyle.textColor : p.text,
-                      }}
-                    >
-                      {p.logoUrl && (
-                        <Image
-                          src={p.logoUrl}
-                          alt=""
-                          width={18}
-                          height={18}
-                          unoptimized
-                          className="h-[18px] w-[18px] shrink-0 object-contain"
-                        />
-                      )}
-                      <span>{p.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <PatternColorControls
-                idPrefix="ldr"
-                isPattern={editorState.frameStyle.type === "pattern"}
-                patternId={editorState.frameStyle.value}
-                patternBg={editorState.frameStyle.patternBg}
-                patternFg={editorState.frameStyle.patternFg}
-                onChangeColors={(bg, fg, textColor) =>
-                  setEditorState((prev) => ({
-                    ...prev,
-                    frameStyle: {
-                      ...prev.frameStyle,
-                      patternBg: bg,
-                      patternFg: fg,
-                      textColor,
-                    },
-                  }))
-                }
-                onResetColors={(presetText) =>
-                  setEditorState((prev) => ({
-                    ...prev,
-                    frameStyle: {
-                      ...prev.frameStyle,
-                      patternBg: undefined,
-                      patternFg: undefined,
-                      textColor: presetText,
-                    },
-                  }))
-                }
-              />
-              <ClubAnthemControls
-                idPrefix="ldr"
-                isPattern={editorState.frameStyle.type === "pattern"}
-                patternId={editorState.frameStyle.value}
-                logoSize={editorState.frameStyle.patternLogoSize}
-                logoSpacing={editorState.frameStyle.patternLogoSpacing}
-                onChangeLogoTiling={(patch) =>
-                  setEditorState((prev) => ({
-                    ...prev,
-                    frameStyle: {
-                      ...prev.frameStyle,
-                      ...patch,
-                    },
-                  }))
-                }
-              />
-            </div>
+            <SeparatedPatternControls
+              idPrefix="ldr"
+              frameStyle={editorState.frameStyle}
+              onSelectPattern={(p) =>
+                setEditorState((prev) => ({
+                  ...prev,
+                  frameStyle: {
+                    ...prev.frameStyle,
+                    type: "pattern",
+                    value: p.id,
+                    textColor: p.text,
+                    patternBg: undefined,
+                    patternFg: undefined,
+                  },
+                }))
+              }
+              onChangePatternColors={(bg, fg, textColor) =>
+                setEditorState((prev) => ({
+                  ...prev,
+                  frameStyle: {
+                    ...prev.frameStyle,
+                    patternBg: bg,
+                    patternFg: fg,
+                    textColor,
+                  },
+                }))
+              }
+              onResetPatternColors={(presetText) =>
+                setEditorState((prev) => ({
+                  ...prev,
+                  frameStyle: {
+                    ...prev.frameStyle,
+                    patternBg: undefined,
+                    patternFg: undefined,
+                    textColor: presetText,
+                  },
+                }))
+              }
+              onChangeLogoTiling={(patch) =>
+                setEditorState((prev) => ({
+                  ...prev,
+                  frameStyle: {
+                    ...prev.frameStyle,
+                    ...patch,
+                  },
+                }))
+              }
+            />
 
             <div>
               <h3 className="mb-2 text-xs font-extrabold text-slate-800">

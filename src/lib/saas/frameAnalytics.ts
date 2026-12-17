@@ -46,7 +46,9 @@ export interface RecordFrameUsageInput {
 }
 
 const CATEGORY_LABELS: Record<FrameAnalyticsCategory, string> = {
-  pattern: "Pola & Klub / Hero",
+  pattern: "Pola Kertas",
+  club: "Klub Sepakbola",
+  hero: "Karakter & Hero",
   solid: "Warna Dasar",
   gradient: "Gradasi Kertas",
   custom: "Frame PNG / Katalog",
@@ -232,11 +234,17 @@ function describeCounter(
 
   if (counter.frameType === "pattern") {
     const preset = PATTERN_PRESETS.find((p) => p.id === counter.frameValue);
+    const category: FrameAnalyticsCategory =
+      preset?.patternCategory === "club"
+        ? "club"
+        : preset?.patternCategory === "hero"
+          ? "hero"
+          : "pattern";
     return {
       key: counter.key,
       label: preset ? preset.name : counter.frameValue,
-      category: "pattern",
-      categoryLabel: CATEGORY_LABELS.pattern,
+      category,
+      categoryLabel: CATEGORY_LABELS[category],
       swatchCss: frameCss("pattern", counter.frameValue),
       logoUrl: preset?.logoUrl ?? null,
     };
@@ -433,7 +441,14 @@ export async function getFrameUsageAnalytics(
     percentage: totalUses > 0 ? Math.round((item.count / totalUses) * 1000) / 10 : 0,
   }));
 
-  const categoriesOrder: FrameAnalyticsCategory[] = ["pattern", "solid", "gradient", "custom"];
+  const categoriesOrder: FrameAnalyticsCategory[] = [
+    "pattern",
+    "club",
+    "hero",
+    "solid",
+    "gradient",
+    "custom",
+  ];
   const categoryTotals = categoriesOrder
     .map((cat) => {
       const catCount = items

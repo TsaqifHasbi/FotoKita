@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>Konfirmasi Akun FotoKita</title>
+  </head>
+  <body style="margin:0;padding:24px;background-color:#f6f7f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:16px;padding:28px;">
+      <tr>
+        <td>
+          <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#0369a1;letter-spacing:0.02em;">
+            FOTOKITA PHOTOBOOTH STUDIO
+          </p>
+          <h1 style="margin:0 0 12px;font-size:22px;font-weight:800;color:#0f172a;">
+            Konfirmasi Alamat Email Anda
+          </h1>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
+            Terima kasih sudah mendaftar di <strong>FotoKita</strong>. Untuk mengaktifkan akun dan mulai memakai fitur Draft LDR serta FotoKita Pro, ikuti langkah berikut:
+          </p>
+
+          <ol style="margin:0 0 22px;padding-left:20px;font-size:14px;line-height:1.7;color:#1e293b;">
+            <li><strong>Klik tombol konfirmasi di bawah ini</strong> untuk memverifikasi alamat email Anda.</li>
+            <li>Setelah halaman terbuka, akun Anda otomatis aktif.</li>
+            <li><strong>Masuk di FotoKita</strong> menggunakan email dan kata sandi yang sudah Anda daftarkan.</li>
+          </ol>
+
+          <p style="margin:0 0 22px;">
+            <a
+              href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=signup&next=/login?confirmed=1"
+              style="display:inline-block;padding:12px 22px;background-color:#0369a1;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;"
+            >
+              Konfirmasi Email Saya
+            </a>
+          </p>
+
+          <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
+            Jika tombol di atas tidak berfungsi, salin tautan berikut ke browser Anda:<br />
+            <span style="word-break:break-all;color:#0369a1;">{{ .ConfirmationURL }}</span>
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

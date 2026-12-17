@@ -26,7 +26,7 @@ Dokumen ini berisi panduan dari awal sampai akhir untuk menghubungkan **FotoKita
 
 3. **Atur Metode Login (Email & Opsional Google OAuth)**
    - Di sidebar kiri Supabase, buka **Authentication -> Sign In / Providers**:
-     - **Email:** pastikan berstatus **Enabled**. *(Tips: jika saat uji coba Anda ingin user langsung masuk tanpa harus membuka inbox verifikasi email, matikan opsi **Confirm email** lalu klik Save).*
+     - **Email:** pastikan berstatus **Enabled**. *(Jika ingin user verifikasi lewat Gmail terlebih dahulu, biarkan **Confirm email** ON dan Anda dapat menyalin template Bahasa Indonesia dari `supabase/email-templates/confirm-signup.html` ke menu **Authentication -> Emails -> Confirm signup** di Supabase. Jika ingin user bisa langsung login seketika setelah daftar tanpa cek email, matikan opsi **Confirm email** lalu klik Save).*
      - **Google (Opsional):**
        - Jika belum ingin memakai tombol *Masuk dengan Google*, biarkan toggle **Google** dalam posisi **OFF**.
        - Jika ingin mengaktifkan Google Login:

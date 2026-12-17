@@ -2,6 +2,10 @@ import { redirect } from "next/navigation";
 import AdminDashboardClient from "@/components/admin/AdminDashboardClient";
 import { getFrameUsageAnalytics } from "@/lib/saas/frameAnalytics";
 import {
+  listPaymentMethods,
+  listTransactionsForAdmin,
+} from "@/lib/saas/paymentStore";
+import {
   getAdminMetricsSummary,
   getServerViewer,
   listCatalogAssets,
@@ -24,12 +28,15 @@ export default async function AdminPage() {
   }
 
   const assetsPromise = listCatalogAssets(true);
-  const [summary, assets, users, frameAnalytics] = await Promise.all([
-    getAdminMetricsSummary(),
-    assetsPromise,
-    listProfilesForAdmin(""),
-    getFrameUsageAnalytics(assetsPromise),
-  ]);
+  const [summary, assets, users, frameAnalytics, paymentMethods, transactions] =
+    await Promise.all([
+      getAdminMetricsSummary(),
+      assetsPromise,
+      listProfilesForAdmin(""),
+      getFrameUsageAnalytics(assetsPromise),
+      listPaymentMethods(true),
+      listTransactionsForAdmin(),
+    ]);
 
   return (
     <AdminDashboardClient
@@ -37,6 +44,8 @@ export default async function AdminPage() {
       initialAssets={assets}
       initialUsers={users}
       initialFrameAnalytics={frameAnalytics}
+      initialPaymentMethods={paymentMethods}
+      initialTransactions={transactions}
       currentAdminId={viewer.user.id}
     />
   );

@@ -28,6 +28,23 @@ export async function POST(request: Request) {
       const supabase = await createSupabaseRouteClient();
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
+        const msg = error.message.toLowerCase();
+        if (error.code === "email_not_confirmed" || msg.includes("email not confirmed")) {
+          return NextResponse.json(
+            {
+              error:
+                "Email Anda belum dikonfirmasi. Buka kotak masuk / folder Spam email Anda lalu klik tautan verifikasi terlebih dahulu.",
+              code: "email_not_confirmed",
+            },
+            { status: 403 },
+          );
+        }
+        if (error.status === 429 || msg.includes("rate limit") || msg.includes("too many")) {
+          return NextResponse.json(
+            { error: "Terlalu banyak percobaan login. Tunggu beberapa saat lalu coba lagi." },
+            { status: 429 },
+          );
+        }
         return NextResponse.json(
           { error: "Email atau kata sandi tidak sesuai." },
           { status: 401 },

@@ -7,7 +7,6 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   Download,
@@ -23,9 +22,8 @@ import {
 } from "lucide-react";
 import {
   AnimatedMomentExportBox,
-  ClubAnthemControls,
   CustomColorControls,
-  PatternColorControls,
+  SeparatedPatternControls,
   StickerPickerPanel,
   type AnimationExportMode,
 } from "@/components/common/FrameExtrasSection";
@@ -34,7 +32,6 @@ import { usePublicAssets, useViewer } from "@/hooks/useViewer";
 import { trackFrameExportUsage } from "@/lib/analytics/clientFrameTelemetry";
 import {
   GRADIENT_PRESETS,
-  PATTERN_PRESETS,
   SOLID_PRESETS,
   frameCss,
 } from "@/lib/canvas/framePresets";
@@ -621,76 +618,30 @@ export default function PostPhotoEditor() {
               </div>
             </div>
 
-            <div>
-              <h3 className="mb-2 text-xs font-extrabold text-slate-800">Pola kertas</h3>
-              <div className="flex flex-wrap gap-2">
-                {PATTERN_PRESETS.map((p) => {
-                  const active = frameStyle.type === "pattern" && frameStyle.value === p.id;
-                  const customBg = active && !p.anthemId ? frameStyle.patternBg : undefined;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() =>
-                        setFrameStyle({
-                          type: "pattern",
-                          value: p.id,
-                          textColor: p.text,
-                          patternBg: undefined,
-                          patternFg: undefined,
-                        })
-                      }
-                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-bold transition ${
-                        active
-                          ? "border-sky-700 ring-2 ring-sky-700/30"
-                          : "border-slate-300 hover:border-slate-600"
-                      }`}
-                      style={{
-                        background: customBg ?? frameCss("pattern", p.id),
-                        color: customBg ? frameStyle.textColor : p.text,
-                      }}
-                    >
-                      {p.logoUrl && (
-                        <Image
-                          src={p.logoUrl}
-                          alt=""
-                          width={18}
-                          height={18}
-                          unoptimized
-                          className="h-[18px] w-[18px] shrink-0 object-contain"
-                        />
-                      )}
-                      <span>{p.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <PatternColorControls
-                idPrefix="solo"
-                isPattern={frameStyle.type === "pattern"}
-                patternId={frameStyle.value}
-                patternBg={frameStyle.patternBg}
-                patternFg={frameStyle.patternFg}
-                onChangeColors={(bg, fg, textColor) =>
-                  setFrameStyle({ patternBg: bg, patternFg: fg, textColor })
-                }
-                onResetColors={(presetText) =>
-                  setFrameStyle({
-                    patternBg: undefined,
-                    patternFg: undefined,
-                    textColor: presetText,
-                  })
-                }
-              />
-              <ClubAnthemControls
-                idPrefix="solo"
-                isPattern={frameStyle.type === "pattern"}
-                patternId={frameStyle.value}
-                logoSize={frameStyle.patternLogoSize}
-                logoSpacing={frameStyle.patternLogoSpacing}
-                onChangeLogoTiling={(patch) => setFrameStyle(patch)}
-              />
-            </div>
+            <SeparatedPatternControls
+              idPrefix="solo"
+              frameStyle={frameStyle}
+              onSelectPattern={(p) =>
+                setFrameStyle({
+                  type: "pattern",
+                  value: p.id,
+                  textColor: p.text,
+                  patternBg: undefined,
+                  patternFg: undefined,
+                })
+              }
+              onChangePatternColors={(bg, fg, textColor) =>
+                setFrameStyle({ patternBg: bg, patternFg: fg, textColor })
+              }
+              onResetPatternColors={(presetText) =>
+                setFrameStyle({
+                  patternBg: undefined,
+                  patternFg: undefined,
+                  textColor: presetText,
+                })
+              }
+              onChangeLogoTiling={(patch) => setFrameStyle(patch)}
+            />
 
             {catalogFrames.length > 0 && (
               <div>

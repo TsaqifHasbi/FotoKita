@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { listPaymentMethods } from "@/lib/saas/paymentStore";
 import { isPlanId, SUBSCRIPTION_PLANS } from "@/lib/saas/plans";
 import { createPendingTransaction, getServerViewer } from "@/lib/saas/repository";
 
@@ -21,7 +22,10 @@ export async function POST(request: Request) {
     }
 
     const plan = SUBSCRIPTION_PLANS[planId];
-    const tx = await createPendingTransaction(viewer.user.id, planId);
+    const [tx, paymentMethods] = await Promise.all([
+      createPendingTransaction(viewer.user.id, planId),
+      listPaymentMethods(false).catch(() => []),
+    ]);
 
     const midtransServerKey = process.env.MIDTRANS_SERVER_KEY;
     if (midtransServerKey) {
@@ -74,6 +78,7 @@ export async function POST(request: Request) {
         gateway: "midtrans",
         redirectUrl: snapJson.redirect_url,
         snapToken: snapJson.token ?? null,
+        paymentMethods,
         allowDevMock: process.env.NODE_ENV === "development",
       });
     }
@@ -110,6 +115,7 @@ export async function POST(request: Request) {
         gateway: "mayar",
         redirectUrl: mayarJson.data.link,
         snapToken: null,
+        paymentMethods,
         allowDevMock: process.env.NODE_ENV === "development",
       });
     }
@@ -119,6 +125,7 @@ export async function POST(request: Request) {
       gateway: "sandbox",
       redirectUrl: null,
       snapToken: null,
+      paymentMethods,
       allowDevMock: process.env.NODE_ENV === "development",
     });
   } catch (err) {
