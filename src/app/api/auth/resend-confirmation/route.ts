@@ -38,7 +38,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Kuota pengiriman email konfirmasi sedang limit (maksimal 2 email per jam). Coba kirim ulang lagi sekitar 1 jam lagi atau langsung masuk menggunakan Google.",
+              "Kuota pengiriman email konfirmasi sedang limit. Coba kirim ulang lagi sekitar 1 jam lagi atau langsung masuk menggunakan Google.",
           },
           { status: 429 },
         );
