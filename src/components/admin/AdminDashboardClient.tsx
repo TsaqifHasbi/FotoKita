@@ -60,7 +60,10 @@ export default function AdminDashboardClient({
   const [emailQuery, setEmailQuery] = useState("");
   const [usersLoading, setUsersLoading] = useState(false);
   const [userError, setUserError] = useState<string | null>(null);
+  const [userNotice, setUserNotice] = useState<string | null>(null);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
 
   const refreshSummary = useCallback(async () => {
     setRefreshingAnalytics(true);
@@ -217,6 +220,7 @@ export default function AdminDashboardClient({
     if (targetUser.role === nextRole) return;
     setUpdatingUserId(targetUser.id);
     setUserError(null);
+    setUserNotice(null);
     try {
       const res = await fetch(`/api/admin/users/${targetUser.id}`, {
         method: "PATCH",
@@ -233,6 +237,30 @@ export default function AdminDashboardClient({
       setUserError(err instanceof Error ? err.message : "Gagal mengubah role pengguna.");
     } finally {
       setUpdatingUserId(null);
+    }
+  };
+
+  const handleDeleteUser = async (targetUser: ProfileRecord) => {
+    if (targetUser.id === currentAdminId) return;
+    setDeletingUserId(targetUser.id);
+    setUserError(null);
+    setUserNotice(null);
+    try {
+      const res = await fetch(`/api/admin/users/${targetUser.id}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Gagal menghapus akun pengguna.");
+      }
+      setUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
+      setConfirmDeleteUserId(null);
+      setUserNotice(`Akun "${targetUser.email}" beserta profilnya berhasil dihapus.`);
+      void refreshSummary();
+    } catch (err) {
+      setUserError(err instanceof Error ? err.message : "Gagal menghapus akun pengguna.");
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -791,6 +819,15 @@ export default function AdminDashboardClient({
               </div>
             )}
 
+            {userNotice && (
+              <div
+                role="status"
+                className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900"
+              >
+                {userNotice}
+              </div>
+            )}
+
             {usersLoading ? (
               <p role="status" className="mt-6 text-sm font-semibold text-slate-700">
                 Mencari data pengguna...
@@ -810,7 +847,7 @@ export default function AdminDashboardClient({
               </div>
             ) : (
               <div className="mt-5 overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                <table className="w-full min-w-[780px] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-900">
                       <th scope="col" className="px-3.5 py-3 font-extrabold">
@@ -825,12 +862,17 @@ export default function AdminDashboardClient({
                       <th scope="col" className="px-3.5 py-3 font-extrabold">
                         Ubah Role
                       </th>
+                      <th scope="col" className="px-3.5 py-3 font-extrabold">
+                        Hapus Akun
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {users.map((u) => {
                       const isSelf = u.id === currentAdminId;
-                      const isBusy = updatingUserId === u.id;
+                      const isBusy = updatingUserId === u.id || deletingUserId === u.id;
+                      const isConfirmingDelete = confirmDeleteUserId === u.id;
+                      const isDeleting = deletingUserId === u.id;
                       return (
                         <tr key={u.id}>
                           <td className="px-3.5 py-3.5">
@@ -893,6 +935,44 @@ export default function AdminDashboardClient({
                                 );
                               })}
                             </div>
+                          </td>
+                          <td className="px-3.5 py-3.5">
+                            {isSelf ? (
+                              <span className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-xs font-bold text-slate-600">
+                                Akun Aktif
+                              </span>
+                            ) : isConfirmingDelete ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => void handleDeleteUser(u)}
+                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-red-700 px-3 text-xs font-bold text-white transition hover:bg-red-800 disabled:opacity-60"
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                  <span>{isDeleting ? "Menghapus..." : "Konfirmasi"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => setConfirmDeleteUserId(null)}
+                                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-label={`Hapus akun ${u.email}`}
+                                onClick={() => setConfirmDeleteUserId(u.id)}
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 text-xs font-bold text-red-900 transition hover:bg-red-100 disabled:opacity-60"
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                                <span>Hapus</span>
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );

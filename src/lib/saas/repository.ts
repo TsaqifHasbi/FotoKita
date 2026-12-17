@@ -608,6 +608,54 @@ export async function adminSetUserRole(
   });
 }
 
+export async function adminDeleteUser(targetUserId: string): Promise<boolean> {
+  const sb = getSupabaseServiceAdmin();
+  if (sb) {
+    const { data: existingProfile } = await sb
+      .from("profiles")
+      .select("id")
+      .eq("id", targetUserId)
+      .maybeSingle();
+
+    const { error } = await sb.auth.admin.deleteUser(targetUserId);
+    if (error) {
+      const msg = error.message.toLowerCase();
+      const notFoundInAuth = error.status === 404 || msg.includes("not found");
+      if (!notFoundInAuth) {
+        throw new Error(`Gagal menghapus akun di Supabase Auth: ${error.message}`);
+      }
+      if (!existingProfile) {
+        return false;
+      }
+      const { error: delProfileErr } = await sb
+        .from("profiles")
+        .delete()
+        .eq("id", targetUserId);
+      if (delProfileErr) {
+        throw new Error(`Gagal menghapus profil pengguna: ${delProfileErr.message}`);
+      }
+      return true;
+    }
+
+    // Ensure profile row is cleaned up even if cascade wasn't triggered for any reason
+    await sb.from("profiles").delete().eq("id", targetUserId);
+    return true;
+  }
+
+  return withSaasLock(async () => {
+    const db = await readLocalSaasDb();
+    const hadProfile = db.profiles.some((p) => p.id === targetUserId);
+    const hadAuth = db.users.some((u) => u.id === targetUserId);
+    if (!hadProfile && !hadAuth) return false;
+
+    db.profiles = db.profiles.filter((p) => p.id !== targetUserId);
+    db.users = db.users.filter((u) => u.id !== targetUserId);
+    db.transactions = db.transactions.filter((t) => t.user_id !== targetUserId);
+    await writeLocalSaasDb(db);
+    return true;
+  });
+}
+
 // Billing & Webhook Transactions
 export async function createPendingTransaction(
   userId: string,
