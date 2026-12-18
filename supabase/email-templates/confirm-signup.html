@@ -2,41 +2,163 @@
 <html lang="id">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
     <title>Konfirmasi Akun FotoKita</title>
   </head>
-  <body style="margin:0;padding:24px;background-color:#f6f7f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:16px;padding:28px;">
+  <body style="margin:0;padding:0;background-color:#eef3fb;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#eef3fb;">
+      Satu klik lagi untuk mengaktifkan akun FotoKita Anda.
+    </div>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#eef3fb;">
       <tr>
-        <td>
-          <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#0369a1;letter-spacing:0.02em;">
-            FOTOKITA PHOTOBOOTH STUDIO
-          </p>
-          <h1 style="margin:0 0 12px;font-size:22px;font-weight:800;color:#0f172a;">
-            Konfirmasi Alamat Email Anda
-          </h1>
-          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
-            Terima kasih sudah mendaftar di <strong>FotoKita</strong>. Untuk mengaktifkan akun dan mulai memakai fitur Draft LDR serta FotoKita Pro, ikuti langkah berikut:
-          </p>
+        <td align="center" style="padding:40px 16px;">
 
-          <ol style="margin:0 0 22px;padding-left:20px;font-size:14px;line-height:1.7;color:#1e293b;">
-            <li><strong>Klik tombol konfirmasi di bawah ini</strong> untuk memverifikasi alamat email Anda.</li>
-            <li>Setelah halaman terbuka, akun Anda otomatis aktif.</li>
-            <li><strong>Masuk di FotoKita</strong> menggunakan email dan kata sandi yang sudah Anda daftarkan.</li>
-          </ol>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:520px;">
+            <tr>
+              <td align="center" style="padding:0 0 24px;">
+                <a href="{{ .SiteURL }}" style="text-decoration:none;">
+                  <img src="https://foto-kita-photobooth.vercel.app/fotokita-logo-dark.png" width="132" alt="FotoKita Photobooth" style="display:block;width:132px;height:auto;border:0;" />
+                </a>
+              </td>
+            </tr>
 
-          <p style="margin:0 0 22px;">
-            <a
-              href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=signup&next=/login?confirmed=1"
-              style="display:inline-block;padding:12px 22px;background-color:#0369a1;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;"
-            >
-              Konfirmasi Email Saya
-            </a>
-          </p>
+            <tr>
+              <td style="background-color:#ffffff;border-radius:28px;border:1px solid #dbe4f3;box-shadow:0 12px 32px rgba(15,23,42,0.06);">
 
-          <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
-            Jika tombol di atas tidak berfungsi, salin tautan berikut ke browser Anda:<br />
-            <span style="word-break:break-all;color:#0369a1;">{{ .ConfirmationURL }}</span>
-          </p>
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td style="padding:12px 12px 0;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#dbeafe;border-radius:20px;">
+                        <tr>
+                          <td align="center" style="padding:28px 16px;">
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                              <tr>
+                                <td style="padding:0 5px;">
+                                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="background-color:#ffffff;border-radius:10px;transform:rotate(-4deg);">
+                                    <tr><td style="padding:6px 6px 3px;"><div style="width:46px;height:34px;border-radius:5px;background-color:#bfdbfe;"></div></td></tr>
+                                    <tr><td style="padding:3px 6px;"><div style="width:46px;height:34px;border-radius:5px;background-color:#fbcfe8;"></div></td></tr>
+                                    <tr><td style="padding:3px 6px 12px;"><div style="width:46px;height:34px;border-radius:5px;background-color:#fde68a;"></div></td></tr>
+                                  </table>
+                                </td>
+                                <td style="padding:0 5px;">
+                                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="background-color:#0f172a;border-radius:10px;transform:rotate(3deg);">
+                                    <tr><td style="padding:6px 6px 3px;"><div style="width:46px;height:34px;border-radius:5px;background-color:#c7d2fe;"></div></td></tr>
+                                    <tr><td style="padding:3px 6px;"><div style="width:46px;height:34px;border-radius:5px;background-color:#bbf7d0;"></div></td></tr>
+                                    <tr><td style="padding:3px 6px 12px;"><div style="width:46px;height:34px;border-radius:5px;background-color:#fecaca;"></div></td></tr>
+                                  </table>
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:32px 36px 8px;">
+                      <p style="margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#0369a1;">
+                        Tinggal satu langkah
+                      </p>
+                      <h1 style="margin:0 0 14px;font-size:26px;line-height:1.25;font-weight:800;color:#0f172a;">
+                        Aktifkan akun FotoKita Anda
+                      </h1>
+                      <p style="margin:0;font-size:15px;line-height:1.65;color:#334155;">
+                        Hai, terima kasih sudah bergabung. Klik tombol di bawah untuk memastikan email ini milik Anda. Setelah itu Anda bisa membuat Draft LDR, menyimpan hasil, dan upgrade ke Pro kapan saja.
+                      </p>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding:28px 36px 8px;">
+                      <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                          <td align="center" style="border-radius:999px;background-color:#0f172a;">
+                            <a
+                              href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=signup&next=/login?confirmed=1"
+                              style="display:inline-block;padding:15px 34px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;"
+                            >
+                              Konfirmasi Email Saya
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
+                      <p style="margin:12px 0 0;font-size:12px;color:#64748b;">
+                        Dikirim ke {{ .Email }}
+                      </p>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:28px 36px 8px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;">
+                        <tr>
+                          <td style="padding:20px 22px 6px;">
+                            <p style="margin:0;font-size:13px;font-weight:800;color:#0f172a;">Setelah klik tombol</p>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style="padding:10px 22px 0;">
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                              <tr>
+                                <td width="34" valign="top">
+                                  <div style="width:24px;height:24px;line-height:24px;border-radius:999px;background-color:#dbeafe;color:#0369a1;font-size:12px;font-weight:800;text-align:center;">1</div>
+                                </td>
+                                <td style="font-size:14px;line-height:1.55;color:#334155;padding-bottom:12px;">Halaman FotoKita terbuka dan akun Anda langsung aktif.</td>
+                              </tr>
+                              <tr>
+                                <td width="34" valign="top">
+                                  <div style="width:24px;height:24px;line-height:24px;border-radius:999px;background-color:#fce7f3;color:#be185d;font-size:12px;font-weight:800;text-align:center;">2</div>
+                                </td>
+                                <td style="font-size:14px;line-height:1.55;color:#334155;padding-bottom:12px;">Email Anda sudah terisi otomatis di form masuk.</td>
+                              </tr>
+                              <tr>
+                                <td width="34" valign="top">
+                                  <div style="width:24px;height:24px;line-height:24px;border-radius:999px;background-color:#fef3c7;color:#b45309;font-size:12px;font-weight:800;text-align:center;">3</div>
+                                </td>
+                                <td style="font-size:14px;line-height:1.55;color:#334155;padding-bottom:18px;">Klik <strong style="color:#0f172a;">Masuk</strong> dan mulai berfoto.</td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:24px 36px 32px;">
+                      <p style="margin:0 0 6px;font-size:12px;line-height:1.6;color:#64748b;">
+                        Tombol tidak bisa diklik? Salin tautan ini ke browser:
+                      </p>
+                      <p style="margin:0;font-size:12px;line-height:1.6;word-break:break-all;">
+                        <a href="{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&type=signup&next=/login?confirmed=1" style="color:#0369a1;text-decoration:underline;">{{ .SiteURL }}/api/auth/callback?token_hash={{ .TokenHash }}&amp;type=signup</a>
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+
+              </td>
+            </tr>
+
+            <tr>
+              <td align="center" style="padding:24px 24px 0;">
+                <p style="margin:0 0 8px;font-size:12px;line-height:1.6;color:#64748b;">
+                  Tidak merasa mendaftar? Abaikan saja email ini, akun tidak akan aktif tanpa konfirmasi.
+                </p>
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#94a3b8;">
+                  FotoKita Photobooth Studio
+                  &nbsp;&middot;&nbsp;
+                  <a href="{{ .SiteURL }}/privacy" style="color:#64748b;text-decoration:underline;">Privasi</a>
+                  &nbsp;&middot;&nbsp;
+                  <a href="{{ .SiteURL }}/terms" style="color:#64748b;text-decoration:underline;">Ketentuan</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+
         </td>
       </tr>
     </table>

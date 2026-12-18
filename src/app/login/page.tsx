@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, ExternalLink, Eye, EyeOff, Loader2, MailCheck, X } from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
 import { useViewer } from "@/hooks/useViewer";
+import GoogleSignInButton from "@/components/auth/GoogleSignInButton";
 
 interface SuccessPopupState {
   kind: "confirm_email" | "email_confirmed" | "authenticated";
@@ -555,12 +556,24 @@ function LoginFormContent() {
             <div className="h-px flex-1 bg-slate-200" />
           </div>
 
-          <a
-            href={`/api/auth/oauth/google?next=${encodeURIComponent(safeNext)}`}
-            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-600 bg-white px-4 text-sm font-bold text-slate-900 transition hover:bg-slate-100 active:bg-slate-200"
-          >
-            Lanjutkan dengan Google
-          </a>
+          <GoogleSignInButton
+            fallbackHref={`/api/auth/oauth/google?next=${encodeURIComponent(safeNext)}`}
+            onSuccess={async (googleEmail) => {
+              setError(null);
+              setErrorCode(null);
+              await refresh();
+              setSuccessPopup({
+                kind: "authenticated",
+                title: "Berhasil Masuk",
+                message: "Selamat datang di FotoKita. Mengalihkan halaman...",
+                email: googleEmail,
+              });
+            }}
+            onError={(message) => {
+              setErrorCode(null);
+              setError(message);
+            }}
+          />
 
           <p className="mt-4 text-center text-xs text-slate-700">
             Ingin memotret sendiri tanpa akun?{" "}

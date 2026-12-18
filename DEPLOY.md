@@ -36,7 +36,7 @@ Dokumen ini berisi panduan dari awal sampai akhir untuk menghubungkan **FotoKita
          4. Pada **Authorized JavaScript origins**, tambahkan `http://localhost:3000` dan `https://foto-kita-photobooth.vercel.app` (tanpa path dan tanpa `/` di akhir).
          5. Pada **Authorized redirect URIs**, klik **+ Add URI** dan masukkan Callback URL dari halaman Google Provider Supabase Anda:
             `https://<PROJECT_ID_SUPABASE>.supabase.co/auth/v1/callback`
-         6. Klik **Create**, lalu salin **Client ID** dan **Client Secret** ke halaman Provider Google di Supabase dan klik **Save**.
+         6. Klik **Create**, lalu salin **Client ID** dan **Client Secret** ke halaman Provider Google di Supabase dan klik **Save**. Isi juga `NEXT_PUBLIC_GOOGLE_CLIENT_ID` dengan Client ID yang sama di `.env.local` dan Vercel agar tombol Google memakai Google Identity Services, sehingga popup login menyebut domain FotoKita, bukan `<PROJECT_ID>.supabase.co`. Pastikan Client ID itu tercantum di kolom **Client IDs** pada Provider Google Supabase.
 
 4. **Ambil URL dan API Keys Supabase**
    - Buka **Project Settings** (ikon roda gigi di kiri bawah):
@@ -117,13 +117,14 @@ Pastikan jangan pernah menaruh secret key asli di dalam `.env.example` atau `DEP
 
 3. **Masukkan Environment Variables**
    - Buka panel **Environment Variables**.
-   - Buka file `.env.local` di komputer Anda, blok dan *copy* 6 variabel wajib berikut:
+   - Buka file `.env.local` di komputer Anda, blok dan *copy* 7 variabel wajib berikut:
      - `NEXT_PUBLIC_SUPABASE_URL`
      - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
      - `SUPABASE_SERVICE_ROLE_KEY`
      - `ADMIN_EMAILS`
      - `CRON_SECRET`
      - `LDR_SIGNING_SECRET`
+     - `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
    - Klik pada kotak **Key** baris pertama di Vercel lalu tekan **`Ctrl + V`**. Vercel otomatis memisahkan seluruh baris `KEY=VALUE` ke kolomnya masing-masing untuk environment *Production*, *Preview*, dan *Development*.
 
 4. **Jalankan Deploy**
