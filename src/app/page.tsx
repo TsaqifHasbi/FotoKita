@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Camera } from "lucide-react";
 import FloatingNavbar from "@/components/landing/FloatingNavbar";
 import HeroSection from "@/components/landing/HeroSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
@@ -56,12 +56,13 @@ export default function LandingPage() {
       <footer className="border-t border-slate-300 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 py-6 text-sm sm:flex-row sm:items-center sm:px-6">
           <div className="flex items-center gap-2.5 text-slate-700">
-            <span
-              aria-hidden="true"
-              className="grid h-7 w-7 place-items-center rounded-lg bg-slate-900 text-white"
-            >
-              <Camera size={14} />
-            </span>
+            <Image
+              src="/brand/fotokita-mark-dark.png"
+              alt=""
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 object-contain"
+            />
             <span className="font-extrabold text-slate-900">FotoKita</span>
             <span className="text-slate-600">
               Studio photobooth web untuk sesi solo dan pasangan LDR.
@@ -92,6 +93,18 @@ export default function LandingPage() {
               className="inline-flex min-h-11 items-center font-bold text-slate-700 hover:text-slate-900"
             >
               Masuk Akun
+            </Link>
+            <Link
+              href="/privacy"
+              className="inline-flex min-h-11 items-center font-bold text-slate-700 hover:text-slate-900"
+            >
+              Kebijakan Privasi
+            </Link>
+            <Link
+              href="/terms"
+              className="inline-flex min-h-11 items-center font-bold text-slate-700 hover:text-slate-900"
+            >
+              Syarat &amp; Ketentuan
             </Link>
           </nav>
         </div>

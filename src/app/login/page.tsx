@@ -571,8 +571,16 @@ function LoginFormContent() {
         </div>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs font-semibold text-slate-600">
-        FotoKita Photobooth Studio
+      <footer className="border-t border-slate-200 bg-white py-5 text-center text-xs font-semibold text-slate-600">
+        <div className="mx-auto flex max-w-md flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4">
+          <span>FotoKita Photobooth Studio</span>
+          <Link href="/privacy" className="inline-flex min-h-11 items-center font-bold text-slate-700 hover:text-slate-900">
+            Kebijakan Privasi
+          </Link>
+          <Link href="/terms" className="inline-flex min-h-11 items-center font-bold text-slate-700 hover:text-slate-900">
+            Syarat &amp; Ketentuan
+          </Link>
+        </div>
       </footer>
 
       {successPopup && (

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Camera, Loader2, LogOut, Menu, Shield, X } from "lucide-react";
+import { Loader2, LogOut, Menu, Shield, X } from "lucide-react";
 import { useViewer } from "@/hooks/useViewer";
 
 export default function SiteTopbar() {
@@ -51,14 +52,16 @@ export default function SiteTopbar() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
         <Link
           href="/"
-          className="inline-flex min-h-11 items-center gap-2.5 text-lg font-extrabold tracking-tight text-slate-900"
+          className="inline-flex min-h-11 items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900"
         >
-          <span
-            aria-hidden="true"
-            className="grid h-9 w-9 place-items-center rounded-xl bg-slate-900 text-white"
-          >
-            <Camera size={17} />
-          </span>
+          <Image
+            src="/brand/fotokita-mark-dark.png"
+            alt=""
+            width={36}
+            height={36}
+            className="h-9 w-9 shrink-0 object-contain"
+            priority
+          />
           <span>FotoKita</span>
         </Link>
 

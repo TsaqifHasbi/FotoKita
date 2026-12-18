@@ -577,8 +577,18 @@ function PricingContent() {
         </section>
       </main>
 
-      <footer className="mt-10 border-t border-slate-200 bg-white py-6 text-center text-xs font-semibold text-slate-600">
-        FotoKita Photobooth Studio. Seluruh pemrosesan kamera berjalan lokal di browser pengguna.
+      <footer className="mt-10 border-t border-slate-200 bg-white py-5 text-center text-xs font-semibold text-slate-600">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+          <span>FotoKita Photobooth Studio. Seluruh pemrosesan kamera berjalan lokal di browser pengguna.</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/privacy" className="inline-flex min-h-11 items-center font-bold text-slate-700 hover:text-slate-900">
+              Kebijakan Privasi
+            </Link>
+            <Link href="/terms" className="inline-flex min-h-11 items-center font-bold text-slate-700 hover:text-slate-900">
+              Syarat &amp; Ketentuan
+            </Link>
+          </div>
+        </div>
       </footer>
 
       {checkoutData && checkoutModalOpen && (
