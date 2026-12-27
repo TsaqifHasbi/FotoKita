@@ -48,6 +48,9 @@ export default function FloatingNavbar() {
     viewer.tier === "pro" || viewer.tier === "admin"
       ? "bg-emerald-100 text-emerald-900"
       : "bg-slate-200 text-slate-900";
+  const userDisplayLabel =
+    viewer.user?.fullName?.trim() || viewer.user?.email || "Profil Saya";
+  const userInitial = (userDisplayLabel[0] || "F").toUpperCase();
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-300 bg-white">
@@ -117,11 +120,25 @@ export default function FloatingNavbar() {
             <span className="px-2 text-xs font-semibold text-slate-600">Memuat akun...</span>
           ) : viewer.user ? (
             <Link
-              href="/account"
-              title="Buka Riwayat Draft LDR & Akun"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-500 bg-white px-3.5 text-xs font-bold text-slate-900 transition hover:bg-slate-100 active:bg-slate-200"
+              href="/profile"
+              title="Buka Profil & Draft LDR Saya"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-500 bg-white px-3 text-xs font-bold text-slate-900 transition hover:bg-slate-100 active:bg-slate-200"
             >
-              <span className="max-w-[130px] truncate">{viewer.user.email}</span>
+              <span className="h-6 w-6 shrink-0 overflow-hidden rounded-full border border-slate-300 bg-slate-50">
+                {viewer.user.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={viewer.user.avatarUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="grid h-full w-full place-items-center text-[11px] font-extrabold text-slate-800">
+                    {userInitial}
+                  </span>
+                )}
+              </span>
+              <span className="max-w-[125px] truncate">{userDisplayLabel}</span>
               <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-extrabold ${tierBadgeClass}`}>
                 {viewer.tier.toUpperCase()}
               </span>
@@ -208,11 +225,11 @@ export default function FloatingNavbar() {
           </ul>
           <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5">
             <Link
-              href={viewer.user ? "/account" : "/login"}
+              href={viewer.user ? "/profile" : "/login"}
               onClick={() => setMenuOpen(false)}
               className="flex min-h-11 items-center justify-center rounded-xl border border-slate-600 bg-white px-3 text-sm font-bold text-slate-900 hover:bg-slate-100 active:bg-slate-200"
             >
-              {viewer.user ? `Akun (${viewer.tier.toUpperCase()})` : "Masuk / Daftar"}
+              {viewer.user ? `Profil (${viewer.tier.toUpperCase()})` : "Masuk / Daftar"}
             </Link>
             <Link
               href="/studio"

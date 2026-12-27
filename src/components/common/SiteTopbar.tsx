@@ -47,6 +47,11 @@ export default function SiteTopbar() {
           ? "Free"
           : null;
 
+  const userDisplayLabel =
+    viewer.user?.fullName?.trim() || viewer.user?.email || "Profil Saya";
+  const userInitial = (userDisplayLabel[0] || "F").toUpperCase();
+  const isProfileActive = pathname === "/profile" || pathname === "/account";
+
   return (
     <header className="border-b border-slate-300 bg-white">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
@@ -114,16 +119,30 @@ export default function SiteTopbar() {
           ) : viewer.user ? (
             <>
               <Link
-                href="/account"
-                aria-current={pathname === "/account" ? "page" : undefined}
-                title="Buka Riwayat Draft LDR & Akun"
+                href="/profile"
+                aria-current={isProfileActive ? "page" : undefined}
+                title="Buka Profil & Draft LDR Saya"
                 className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition ${
-                  pathname === "/account"
+                  isProfileActive
                     ? "border-sky-600 bg-sky-50 text-sky-900"
                     : "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100"
                 }`}
               >
-                <span className="max-w-[170px] truncate">{viewer.user.email}</span>
+                <span className="h-6 w-6 shrink-0 overflow-hidden rounded-full border border-slate-300 bg-white">
+                  {viewer.user.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={viewer.user.avatarUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="grid h-full w-full place-items-center text-[11px] font-extrabold text-slate-800">
+                      {userInitial}
+                    </span>
+                  )}
+                </span>
+                <span className="max-w-[150px] truncate">{userDisplayLabel}</span>
                 {tierLabel && (
                   <span
                     className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${
@@ -216,15 +235,15 @@ export default function SiteTopbar() {
               {viewer.user ? (
                 <div className="flex flex-col gap-2">
                   <Link
-                    href="/account"
+                    href="/profile"
                     onClick={() => setMobileOpen(false)}
                     className={`flex min-h-11 items-center justify-between rounded-xl border px-3.5 text-xs font-bold ${
-                      pathname === "/account"
+                      isProfileActive
                         ? "border-sky-600 bg-sky-50 text-sky-900"
                         : "border-slate-300 bg-slate-50 text-slate-800"
                     }`}
                   >
-                    <span className="truncate">Riwayat &amp; Akun ({viewer.user.email})</span>
+                    <span className="truncate">Profil Saya ({userDisplayLabel})</span>
                     {tierLabel && (
                       <span className="ml-2 shrink-0 rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-extrabold text-slate-900">
                         {tierLabel}

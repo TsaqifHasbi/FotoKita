@@ -39,10 +39,10 @@ export default function LdrHubPage() {
           <p className="mt-2 text-sm text-slate-700">
             Pernah membuat draft sebelumnya?{" "}
             <Link
-              href="/account"
+              href="/profile"
               className="inline-flex min-h-11 items-center font-bold text-sky-800 underline hover:text-sky-900"
             >
-              Lihat Riwayat Draft LDR Saya
+              Buka Profil &amp; Riwayat Draft LDR Saya
             </Link>
           </p>
         </div>

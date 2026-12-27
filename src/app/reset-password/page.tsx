@@ -43,7 +43,7 @@ export default function ResetPasswordPage() {
       await refresh();
       setDone(true);
       window.setTimeout(() => {
-        router.push("/account");
+        router.push("/profile");
       }, 1500);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memperbarui kata sandi.");
@@ -95,7 +95,7 @@ export default function ResetPasswordPage() {
                 <span>Kata Sandi Berhasil Diperbarui</span>
               </div>
               <p className="text-xs font-semibold text-emerald-900">
-                Kata sandi untuk {viewer.user.email} sudah tersimpan. Mengalihkan ke halaman akun...
+                Kata sandi untuk {viewer.user.email} sudah tersimpan. Mengalihkan ke halaman profil...
               </p>
             </div>
           ) : (

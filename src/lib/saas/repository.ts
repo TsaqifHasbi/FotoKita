@@ -350,6 +350,85 @@ export async function updateLocalAccountPassword(
   });
 }
 
+export async function updateUserProfile(
+  userId: string,
+  patch: { fullName?: string | null; avatarUrl?: string | null },
+): Promise<ProfileRecord | null> {
+  const cleanPatch: { full_name?: string | null; avatar_url?: string | null } = {};
+  if (patch.fullName !== undefined) {
+    const trimmed = (patch.fullName ?? "").trim().slice(0, 60);
+    cleanPatch.full_name = trimmed || null;
+  }
+  if (patch.avatarUrl !== undefined) {
+    cleanPatch.avatar_url = patch.avatarUrl ? patch.avatarUrl.trim().slice(0, 500) : null;
+  }
+
+  const sb = getSupabaseServiceAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("profiles")
+      .update(cleanPatch)
+      .eq("id", userId)
+      .select("*")
+      .maybeSingle();
+    if (error || !data) {
+      throw new Error(`Gagal memperbarui profil: ${error?.message ?? "tidak ditemukan"}`);
+    }
+    if (cleanPatch.full_name !== undefined || cleanPatch.avatar_url !== undefined) {
+      await sb.auth.admin
+        .updateUserById(userId, {
+          user_metadata: {
+            ...(cleanPatch.full_name !== undefined ? { full_name: cleanPatch.full_name } : {}),
+            ...(cleanPatch.avatar_url !== undefined ? { avatar_url: cleanPatch.avatar_url } : {}),
+          },
+        })
+        .catch(() => undefined);
+    }
+    return data as ProfileRecord;
+  }
+
+  return withSaasLock(async () => {
+    const db = await readLocalSaasDb();
+    const idx = db.profiles.findIndex((p) => p.id === userId);
+    if (idx === -1) return null;
+    db.profiles[idx] = {
+      ...db.profiles[idx],
+      ...(cleanPatch.full_name !== undefined ? { full_name: cleanPatch.full_name } : {}),
+      ...(cleanPatch.avatar_url !== undefined ? { avatar_url: cleanPatch.avatar_url } : {}),
+    };
+    await writeLocalSaasDb(db);
+    return db.profiles[idx];
+  });
+}
+
+export async function uploadUserAvatarFile(
+  userId: string,
+  bytes: Uint8Array,
+  mimeType: "image/png" | "image/webp",
+): Promise<string> {
+  const ext = mimeType === "image/webp" ? "webp" : "png";
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 36) || "user";
+  const fileName = `avatar-${safeId}-${Date.now()}.${ext}`;
+  const sb = getSupabaseServiceAdmin();
+  if (sb) {
+    const storagePath = `avatars/${fileName}`;
+    const { error } = await sb.storage.from(PUBLIC_ASSETS_BUCKET).upload(storagePath, bytes, {
+      contentType: mimeType,
+      upsert: true,
+      cacheControl: "86400",
+    });
+    if (error) {
+      throw new Error(`Gagal mengunggah foto profil: ${error.message}`);
+    }
+    const { data } = sb.storage.from(PUBLIC_ASSETS_BUCKET).getPublicUrl(storagePath);
+    return data.publicUrl;
+  }
+
+  await fs.mkdir(LOCAL_PUBLIC_ASSETS_DIR, { recursive: true });
+  await fs.writeFile(path.join(LOCAL_PUBLIC_ASSETS_DIR, fileName), Buffer.from(bytes));
+  return `/api/public-assets/${fileName}`;
+}
+
 // Assets Catalog Operations
 export async function listCatalogAssets(includeInactive = false): Promise<AssetRecord[]> {
   const sb = getSupabaseServiceAdmin();
