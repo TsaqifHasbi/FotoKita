@@ -8,6 +8,7 @@ import type {
   PaymentMethodRecord,
   TransactionPaymentMeta,
   TransactionRecord,
+  UserTransactionView,
 } from "@/types/saas";
 
 const TELEMETRY_BUCKET = "app-telemetry";
@@ -249,6 +250,48 @@ export async function listTransactionsForAdmin(): Promise<AdminTransactionView[]
         ...tx,
         userEmail: prof?.email ?? tx.user_id,
         userFullName: prof?.full_name ?? null,
+        methodLabel: meta?.methodLabel ?? null,
+        senderName: meta?.senderName ?? null,
+        userConfirmedAt: meta?.userConfirmedAt ?? null,
+      };
+    });
+}
+
+export async function listTransactionsForUser(userId: string): Promise<UserTransactionView[]> {
+  if (!userId) return [];
+  const doc = await readPaymentDoc();
+
+  let rows: TransactionRecord[] = [];
+  const sb = getSupabaseServiceAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("transactions")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(30);
+    if (!error && Array.isArray(data)) {
+      rows = data as TransactionRecord[];
+    }
+  } else {
+    try {
+      const raw = await fs.readFile(LOCAL_SAAS_FILE, "utf8");
+      const parsed = JSON.parse(raw) as { transactions?: TransactionRecord[] };
+      rows = (Array.isArray(parsed.transactions) ? parsed.transactions : []).filter(
+        (t) => t.user_id === userId,
+      );
+    } catch {
+      rows = [];
+    }
+  }
+
+  return rows
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 30)
+    .map((tx) => {
+      const meta = doc.txMeta[tx.payment_ref];
+      return {
+        ...tx,
         methodLabel: meta?.methodLabel ?? null,
         senderName: meta?.senderName ?? null,
         userConfirmedAt: meta?.userConfirmedAt ?? null,

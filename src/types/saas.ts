@@ -131,3 +131,9 @@ export interface AdminTransactionView extends TransactionRecord {
   senderName: string | null;
   userConfirmedAt: string | null;
 }
+
+export interface UserTransactionView extends TransactionRecord {
+  methodLabel: string | null;
+  senderName: string | null;
+  userConfirmedAt: string | null;
+}

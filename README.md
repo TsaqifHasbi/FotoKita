@@ -2,23 +2,27 @@
 
 Aplikasi web photobooth berbasis Next.js (App Router), TypeScript, Tailwind CSS, Zustand, dan pemrosesan Computer Vision lokal (`@mediapipe/tasks-vision`) untuk sesi foto Solo maupun kolaborasi Async LDR tanpa panggilan video.
 
+**Live Production:** https://foto-kita-photobooth.vercel.app
+
 ## Fitur Utama
 
 1. **Solo Photobooth Studio (`/studio`)**
-   - Pemilih kamera WebRTC, mirror flip, timer 3/5/10 detik, mode Manual & Auto-Capture, suara shutter Web Audio API, dan Smart Retake per slot.
-   - 9 preset filter warna real-time 60 FPS yang identik dengan hasil unduhan PNG 2x DPR (`object-cover` anti-gepeng).
-   - Modul `fotoKitaBlur` (`HandLandmarker` lokal) untuk efek Gaussian Blur 51x51 saat gestur Peace terdeteksi atau mode Hands-Free Shutter 1,5 detik.
+   - Pemilih kamera WebRTC, mirror flip, timer 3/5/10 detik, mode Manual & Auto-Capture, suara shutter Web Audio API, upload galeri, dan Smart Retake per slot.
+   - Preset filter warna real-time 60 FPS + slider kecerahan & kontras yang identik dengan hasil unduhan PNG 2x DPR (`object-cover` anti-gepeng).
+   - Kontrol gestur lokal (`HandLandmarker`): mode `fotoKitaBlur` (Gaussian Blur real-time), Hands-Free Shutter 1,5 detik, navigasi Thumbs Up / Fist, serta 8 reaksi animasi bergaya FaceTime.
+   - Editor pasca-foto: pemilih warna kustom/hex, gradasi, pola kertas yang bisa diganti warna, pola klub sepakbola (lengkap dengan lagu anthem), pola karakter & hero (dengan pengatur ukuran & jarak logo), caption + timestamp, dan stiker drag-and-drop.
 
 2. **Async LDR Draft Mode (`/ldr`)**
-   - Pemotretan terpisah waktu: Orang A memilih layout dan tema background, memotret dengan penghapus background lokal (`SelfieSegmenter` + edge feathering), lalu membagikan link `/ldr/join/[share_token]`, PIN 4 digit opsional, dan QR Code.
+   - Pemotretan terpisah waktu: Orang A memilih layout (4-Cut / 2x2 / 3-Cut) dan tema background, memotret dengan penghapus background lokal (`SelfieSegmenter` + edge feathering) atau mode Split Screen, lalu membagikan link `/ldr/join/[share_token]`, PIN 4 digit opsional, dan QR Code.
    - Orang B memotret dengan panduan **Ghost Pose Guide** langsung di dalam viewfinder kamera, mengatur zoom, posisi X/Y, flip, dan urutan layer depan/belakang.
-   - Penyimpanan potongan PNG transparan di bucket private `ldr-drafts` yang hanya diakses via Signed URL berdurasi pendek dan dibersihkan otomatis oleh cron harian `/api/cron/cleanup-drafts`.
+   - Penyimpanan potongan PNG/WebP di bucket private `ldr-drafts` yang hanya diakses via Signed URL berdurasi pendek dan dibersihkan otomatis oleh cron harian `/api/cron/cleanup-drafts`.
 
-3. **Autentikasi, RBAC, Admin Dashboard & Langganan Pro**
-   - **Guest (tanpa login):** Solo Booth dan `fotoKitaBlur` dasar, hasil ekspor menyertakan watermark halus "FotoKita".
-   - **Free (login Email / Google via Supabase Auth):** Buat & gabung LDR Draft tema standar, masa simpan 3 hari, watermark halus.
-   - **Pro (Subscriber Mingguan / Bulanan):** Ekspor bersih tanpa watermark, pembukaan seluruh aset `is_premium = true` (tema LDR eksklusif, frame/stiker katalog Pro, mode Background Bokeh), upload custom frame PNG & custom background sendiri, masa simpan draft 7 hari, serta ekspor **Live Moment (WebM & GIF)**.
-   - **Admin (`/admin`):** Dilindungi server-side via Next.js Proxy (`src/proxy.ts`), dilengkapi ringkasan metrik database, unggah & kelola aset `public-assets`, serta pencarian dan pengubahan role user (`free` / `pro` / `admin`).
+3. **Akun, Riwayat Pengguna, Admin Dashboard & Langganan Pro**
+   - **Guest (tanpa login):** Solo Booth dan gestur dasar, hasil ekspor menyertakan watermark halus "FotoKita".
+   - **Free (Email + Konfirmasi / Google Identity Services):** Buat & gabung LDR Draft tema standar, masa simpan 3 hari, halaman `/account` untuk memantau atau menghapus draft sendiri, serta fitur lupa/reset kata sandi (`/reset-password`).
+   - **Pro (Subscriber Mingguan / Bulanan):** Ekspor bersih tanpa watermark, akses seluruh aset `is_premium = true` (tema LDR eksklusif, katalog Pro, mode Background Bokeh), upload custom frame PNG & custom background sendiri, masa simpan draft 7 hari, serta ekspor **Live Moment (WebM & GIF)**.
+   - **Pembayaran Fleksibel (`/pricing`):** Siap terhubung ke Midtrans Snap, Mayar, maupun Multi-QRIS Dinamis (injeksi nominal otomatis EMVCo) & transfer bank manual yang dikelola dari Admin.
+   - **Admin (`/admin`):** Dilindungi server-side via `src/proxy.ts`, dilengkapi ringkasan metrik, manajemen aset `public-assets`, manajemen user & role (termasuk hapus akun dengan konfirmasi), verifikasi transaksi & metode pembayaran, serta analitik popularitas border/frame.
 
 ## Menjalankan di Lokal
 
@@ -26,7 +30,7 @@ Aplikasi web photobooth berbasis Next.js (App Router), TypeScript, Tailwind CSS,
    ```bash
    cp .env.example .env.local
    ```
-   *(Catatan: Tanpa mengisi kunci Supabase atau Midtrans/Mayar, mode development lokal tetap berjalan penuh menggunakan penyimpanan lokal terisolasi `.local-ldr-storage/` serta tombol simulasi **Mock Payment Success** di `/pricing`.)*
+   *(Tanpa mengisi kunci Supabase atau payment gateway, mode lokal tetap berjalan penuh memakai penyimpanan terisolasi `.local-ldr-storage/` serta tombol simulasi **Mock Payment Success** di `/pricing`.)*
 
 2. Instal dependensi dan jalankan server pengembangan:
    ```bash
@@ -38,39 +42,12 @@ Aplikasi web photobooth berbasis Next.js (App Router), TypeScript, Tailwind CSS,
 
 ## Persiapan Database Supabase
 
-1. Buat project baru di Supabase Dashboard.
-2. Buka **SQL Editor** dan jalankan kedua file migrasi secara berurutan:
+1. Buat project di Supabase Dashboard.
+2. Buka **SQL Editor** dan jalankan file migrasi secara berurutan:
    - `supabase/migrations/001_ldr_drafts.sql`
    - `supabase/migrations/002_auth_saas.sql`
-3. Pada menu **Authentication -> Providers**, aktifkan **Email** dan **Google** (tambahkan callback URL `https://domain-anda.vercel.app/api/auth/callback`).
-4. Salin `Project URL`, `anon / publishable key`, dan `service_role key` ke variabel environment.
+   - `supabase/migrations/003_frame_analytics.sql`
+3. Pada **Authentication -> Sign In / Providers**, aktifkan **Email** dan **Google**. Untuk Google Identity Services di domain sendiri, isi `NEXT_PUBLIC_GOOGLE_CLIENT_ID` dan pastikan Client ID yang sama terdaftar di provider Google Supabase.
+4. Untuk tampilan email verifikasi berbahasa Indonesia, tempel isi `supabase/email-templates/confirm-signup.html` ke **Authentication -> Emails -> Templates -> Confirm signup** (membutuhkan Custom SMTP, misalnya Gmail App Password).
 
-## Panduan Ringkas Deploy GitHub ke Vercel
-
-1. **Push kode ke GitHub**
-   ```bash
-   git init
-   git add .
-   git commit -m "Release FotoKita Tahap 1-3"
-   git branch -M main
-   git remote add origin https://github.com/username/fotokita.git
-   git push -u origin main
-   ```
-
-2. **Impor Repository di Vercel**
-   - Buka dashboard Vercel, klik **Add New -> Project**, lalu pilih repository `fotokita`.
-   - Framework Preset akan otomatis terdeteksi sebagai **Next.js**.
-
-3. **Isi Environment Variables di Vercel**
-   Masukkan seluruh variabel dari `.env.example`:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `ADMIN_EMAILS`
-   - `CRON_SECRET` dan `LDR_SIGNING_SECRET` (gunakan string acak minimal 32 karakter)
-   - `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_IS_PRODUCTION` (atau `MAYAR_API_KEY` dan `MAYAR_WEBHOOK_SECRET`)
-
-4. **Deploy & Sambungkan Webhook Pembayaran + Cron**
-   - Klik **Deploy**. Vercel otomatis membaca `vercel.json` dan menjadwalkan cron harian `0 3 * * *` ke `/api/cron/cleanup-drafts` dengan header `Authorization: Bearer <CRON_SECRET>`.
-   - Di dashboard Midtrans atau Mayar, arahkan Payment Notification / Webhook URL ke:
-     `https://domain-anda.vercel.app/api/webhooks/payment`
+Panduan langkah demi langkah deploy lengkap tersedia di [`DEPLOY.md`](./DEPLOY.md), dan ringkasan produk bahasa Inggris tersedia di [`ABOUT.md`](./ABOUT.md).

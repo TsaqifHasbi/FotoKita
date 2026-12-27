@@ -26,6 +26,35 @@ import type { LdrDraftRow, LdrSlotRecord } from "@/types/ldr";
 
 export const runtime = "nodejs";
 
+const PIN_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
+const MAX_PIN_ATTEMPTS = 8;
+const failedPinAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function getClientKey(request: Request, shareToken: string): string {
+  const xff = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  return `${xff}:${shareToken}`;
+}
+
+function isPinRateLimited(key: string): boolean {
+  const entry = failedPinAttempts.get(key);
+  if (!entry) return false;
+  if (Date.now() > entry.resetAt) {
+    failedPinAttempts.delete(key);
+    return false;
+  }
+  return entry.count >= MAX_PIN_ATTEMPTS;
+}
+
+function recordFailedPinAttempt(key: string): void {
+  const now = Date.now();
+  const prev = failedPinAttempts.get(key);
+  if (!prev || now > prev.resetAt) {
+    failedPinAttempts.set(key, { count: 1, resetAt: now + PIN_ATTEMPT_WINDOW_MS });
+    return;
+  }
+  prev.count += 1;
+}
+
 function isExpired(row: LdrDraftRow): boolean {
   return row.status === "expired" || new Date(row.expires_at).getTime() <= Date.now();
 }
@@ -33,7 +62,7 @@ function isExpired(row: LdrDraftRow): boolean {
 function checkPinAuthorization(
   request: Request,
   row: LdrDraftRow,
-): { authorized: boolean; newGrant: string | null } {
+): { authorized: boolean; newGrant: string | null; rateLimited?: boolean } {
   if (!row.pin_hash) {
     return { authorized: true, newGrant: null };
   }
@@ -42,11 +71,19 @@ function checkPinAuthorization(
     return { authorized: true, newGrant: grant };
   }
   const pin = request.headers.get("x-ldr-pin");
-  if (pin && verifyPin(pin, row.pin_hash)) {
-    return {
-      authorized: true,
-      newGrant: signPinGrant(row.share_token, row.pin_hash),
-    };
+  if (pin) {
+    const key = getClientKey(request, row.share_token);
+    if (isPinRateLimited(key)) {
+      return { authorized: false, newGrant: null, rateLimited: true };
+    }
+    if (verifyPin(pin, row.pin_hash)) {
+      failedPinAttempts.delete(key);
+      return {
+        authorized: true,
+        newGrant: signPinGrant(row.share_token, row.pin_hash),
+      };
+    }
+    recordFailedPinAttempt(key);
   }
   return { authorized: false, newGrant: null };
 }
@@ -77,6 +114,15 @@ export async function GET(
   }
 
   const auth = checkPinAuthorization(request, row);
+  if (auth.rateLimited) {
+    return NextResponse.json(
+      {
+        locked: true,
+        error: "Terlalu banyak percobaan PIN yang salah. Coba lagi dalam 10 menit.",
+      },
+      { status: 429 },
+    );
+  }
   if (!auth.authorized) {
     return NextResponse.json(
       {
@@ -152,6 +198,16 @@ export async function PATCH(
     if (action === "set_pin") {
       if (!viewer.user) {
         return NextResponse.json({ error: "Silakan masuk terlebih dahulu." }, { status: 401 });
+      }
+      if (
+        row.creator_user_id &&
+        row.creator_user_id !== viewer.user.id &&
+        !viewer.isAdmin
+      ) {
+        return NextResponse.json(
+          { error: "Hanya pembuat draft yang dapat mengubah atau menonaktifkan PIN." },
+          { status: 403 },
+        );
       }
       const rawPin = body.pin;
       let nextHash: string | null = null;

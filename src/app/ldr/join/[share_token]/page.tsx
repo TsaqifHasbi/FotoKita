@@ -91,6 +91,14 @@ export default function LdrJoinPage({
           setView("expired");
           return;
         }
+        if (res.status === 429) {
+          setPinError(
+            json.error || "Terlalu banyak percobaan PIN yang salah. Coba lagi dalam 10 menit.",
+          );
+          setPinInput("");
+          setView("locked");
+          return;
+        }
         if (res.status === 401 || json.locked) {
           if (explicitPin) {
             setPinError("PIN 4 digit tidak sesuai. Silakan coba lagi.");
@@ -152,6 +160,14 @@ export default function LdrJoinPage({
         if (res.status === 410 || json.status === "expired") {
           setErrorMessage(json.error || "Link draft LDR ini telah kedaluwarsa.");
           setView("expired");
+          return;
+        }
+        if (res.status === 429) {
+          setPinError(
+            json.error || "Terlalu banyak percobaan PIN yang salah. Coba lagi dalam 10 menit.",
+          );
+          setPinInput("");
+          setView("locked");
           return;
         }
         if (res.status === 401 || json.locked) {

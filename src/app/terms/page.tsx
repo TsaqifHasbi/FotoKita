@@ -3,7 +3,7 @@ import Link from "next/link";
 import SiteTopbar from "@/components/common/SiteTopbar";
 
 export const metadata: Metadata = {
-  title: "Syarat & Ketentuan (Terms of Service) | FotoKita",
+  title: "Syarat & Ketentuan (Terms of Service)",
   description:
     "Ketentuan penggunaan layanan photobooth FotoKita, hak cipta foto pengguna, aturan kolaborasi Draft LDR, dan langganan FotoKita Pro.",
 };
@@ -12,13 +12,13 @@ const UPDATED_DATE = "18 Desember 2026";
 
 export default function TermsOfServicePage() {
   return (
-    <div className="min-h-screen bg-[#F8FBFF] text-slate-900">
+    <div className="paper-surface min-h-screen text-slate-900">
       <SiteTopbar />
 
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
         <article className="rounded-2xl border border-slate-300 bg-white p-6 shadow-[0_12px_32px_-20px_rgba(15,23,42,0.12)] sm:p-10">
           <div className="border-b border-slate-200 pb-6">
-            <p className="text-xs font-extrabold tracking-wide text-sky-800 uppercase">
+            <p className="font-mono text-xs font-extrabold text-sky-800">
               Dokumen Resmi FotoKita · Terms of Service
             </p>
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">

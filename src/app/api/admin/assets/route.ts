@@ -15,8 +15,13 @@ const VALID_ASSET_TYPES = new Set<AssetType>(["frame", "ldr_background", "sticke
 function isSafeSvgPayload(bytes: Uint8Array): boolean {
   const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   if (!text.includes("<svg")) return false;
-  // Block executable script tags and inline event attributes inside uploaded SVGs
-  if (/<script\b/i.test(text) || /javascript:/i.test(text) || /\son[a-z]+\s*=/i.test(text)) {
+  // Block executable script/foreignObject/iframe/embed tags and inline event or javascript: vectors inside uploaded SVGs
+  if (
+    /<(script|foreignObject|iframe|object|embed)\b/i.test(text) ||
+    /javascript:/i.test(text) ||
+    /data:text\/html/i.test(text) ||
+    /\son[a-z]+\s*=/i.test(text)
+  ) {
     return false;
   }
   return true;

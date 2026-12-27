@@ -90,3 +90,22 @@ export interface LdrDraftDTO {
   updatedAt: string;
   expiresAt: string;
 }
+
+export interface LdrAccountDraftItem {
+  id: string;
+  shareToken: string;
+  hasPin: boolean;
+  layoutType: LdrLayoutId;
+  captureMode: LdrCaptureMode;
+  themeBgId: LdrThemeId;
+  status: LdrDraftStatus;
+  isExpired: boolean;
+  creatorName: string;
+  creatorCity: string;
+  partnerName: string;
+  partnerCity: string;
+  caption: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+}

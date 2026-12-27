@@ -26,12 +26,17 @@ export async function GET(request: Request) {
     if (tokenHash && type) {
       const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
       if (error) {
+        const failNotice = type === "recovery" ? "recovery_failed" : "confirm_failed";
         return NextResponse.redirect(
-          new URL("/login?oauth_notice=confirm_failed", request.url),
+          new URL(`/login?oauth_notice=${failNotice}`, request.url),
         );
       }
       const nextTarget =
-        type === "signup" && rawNext === "/" ? "/login?confirmed=1" : safeNext;
+        type === "recovery" && rawNext === "/"
+          ? "/reset-password"
+          : type === "signup" && rawNext === "/"
+            ? "/login?confirmed=1"
+            : safeNext;
       return NextResponse.redirect(appendEmailParam(nextTarget, data.user?.email, request.url));
     }
 

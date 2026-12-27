@@ -4,6 +4,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_FRAME } from "@/store/usePhotoboothStore";
 import type {
+  LdrAccountDraftItem,
   LdrCaptureMode,
   LdrDraftDTO,
   LdrDraftRow,
@@ -388,4 +389,80 @@ export async function toSignedDraftDTO(row: LdrDraftRow): Promise<LdrDraftDTO> {
     updatedAt: row.updated_at,
     expiresAt: row.expires_at,
   };
+}
+
+function toAccountDraftItem(row: LdrDraftRow, nowMs = Date.now()): LdrAccountDraftItem {
+  const editor = defaultLdrEditorState(row.editor_state);
+  const expired =
+    row.status === "expired" || new Date(row.expires_at).getTime() <= nowMs;
+  return {
+    id: row.id,
+    shareToken: row.share_token,
+    hasPin: Boolean(row.pin_hash),
+    layoutType: row.layout_type,
+    captureMode: row.capture_mode ?? "cutout",
+    themeBgId: row.theme_bg_id,
+    status: expired ? "expired" : row.status,
+    isExpired: expired,
+    creatorName: editor.creatorName,
+    creatorCity: editor.creatorCity,
+    partnerName: editor.partnerName,
+    partnerCity: editor.partnerCity,
+    caption: editor.caption,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+export async function listLdrDraftsByCreator(
+  creatorUserId: string,
+): Promise<LdrAccountDraftItem[]> {
+  if (!creatorUserId) return [];
+  const sb = getSupabaseAdmin();
+  const nowMs = Date.now();
+  if (sb) {
+    const { data, error } = await sb
+      .from("ldr_drafts")
+      .select("*")
+      .eq("creator_user_id", creatorUserId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error || !Array.isArray(data)) return [];
+    return (data as LdrDraftRow[]).map((r) => toAccountDraftItem(r, nowMs));
+  }
+
+  const rows = await readLocalDb();
+  return rows
+    .filter((r) => r.creator_user_id === creatorUserId)
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 50)
+    .map((r) => toAccountDraftItem(r, nowMs));
+}
+
+export async function deleteLdrDraftByCreator(
+  shareToken: string,
+  userId: string,
+  isAdmin = false,
+): Promise<boolean> {
+  const row = await getLdrDraftByToken(shareToken);
+  if (!row) return false;
+  if (!isAdmin && row.creator_user_id !== userId) return false;
+
+  const paths = collectDraftStoragePaths(row);
+  await deletePrivateLdrObjects(paths);
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from("ldr_drafts").delete().eq("id", row.id);
+    return !error;
+  }
+
+  return withLocalLock(async () => {
+    const rows = await readLocalDb();
+    const keep = rows.filter((r) => r.id !== row.id);
+    if (keep.length === rows.length) return false;
+    await writeLocalDb(keep);
+    return true;
+  });
 }

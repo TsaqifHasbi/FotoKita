@@ -47,6 +47,10 @@ function LoginFormContent() {
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [resendingEmail, setResendingEmail] = useState(false);
   const [resendFeedback, setResendFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const [forgotFeedback, setForgotFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [successPopup, setSuccessPopup] = useState<SuccessPopupState | null>(() =>
     confirmedParam === "1"
       ? {
@@ -196,6 +200,47 @@ function LoginFormContent() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [successPopup, router, safeNext]);
+
+  useEffect(() => {
+    if (!forgotOpen) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && !forgotSubmitting) setForgotOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [forgotOpen, forgotSubmitting]);
+
+  const handleForgotPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const target = forgotEmail.trim();
+    if (!target) return;
+    setForgotSubmitting(true);
+    setForgotFeedback(null);
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: target }),
+      });
+      const json = (await res.json()) as { message?: string; error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Gagal mengirim email reset kata sandi.");
+      }
+      setForgotFeedback({
+        ok: true,
+        text:
+          json.message ||
+          "Tautan atur ulang kata sandi telah dikirim. Periksa kotak masuk atau folder Spam Anda.",
+      });
+    } catch (err) {
+      setForgotFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Gagal mengirim email reset kata sandi.",
+      });
+    } finally {
+      setForgotSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -416,6 +461,15 @@ function LoginFormContent() {
             </div>
           )}
 
+          {oauthNotice === "recovery_failed" && (
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-900"
+            >
+              Tautan reset kata sandi sudah kedaluwarsa atau tidak valid. Klik Lupa kata sandi di bawah untuk meminta tautan baru.
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             {mode === "register" && (
               <div>
@@ -457,12 +511,27 @@ function LoginFormContent() {
             </div>
 
             <div>
-              <label
-                htmlFor="auth-password"
-                className="mb-1.5 block text-sm font-bold text-slate-800"
-              >
-                Kata Sandi
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="auth-password"
+                  className="block text-sm font-bold text-slate-800"
+                >
+                  Kata Sandi
+                </label>
+                {mode === "login" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmail(email.trim());
+                      setForgotFeedback(null);
+                      setForgotOpen(true);
+                    }}
+                    className="inline-flex min-h-11 items-center px-1 text-xs font-bold text-sky-800 underline hover:text-sky-900"
+                  >
+                    Lupa kata sandi?
+                  </button>
+                )}
+              </div>
               <div className="relative flex items-center">
                 <input
                   id="auth-password"
@@ -771,6 +840,99 @@ function LoginFormContent() {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {forgotOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!forgotSubmitting) setForgotOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="forgot-password-dialog-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-slate-300 bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="forgot-password-dialog-title"
+                  className="text-lg font-extrabold text-slate-900"
+                >
+                  Atur Ulang Kata Sandi
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                  Masukkan alamat email akun FotoKita Anda. Kami akan mengirimkan tautan untuk
+                  membuat kata sandi baru.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup dialog"
+                disabled={forgotSubmitting}
+                onClick={() => setForgotOpen(false)}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleForgotPasswordSubmit} className="mt-4 space-y-3.5">
+              <div>
+                <label
+                  htmlFor="forgot-email-input"
+                  className="mb-1.5 block text-xs font-bold text-slate-800"
+                >
+                  Alamat Email
+                </label>
+                <input
+                  id="forgot-email-input"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="min-h-11 w-full rounded-xl border border-slate-600 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-500"
+                />
+              </div>
+
+              {forgotFeedback && (
+                <div
+                  role={forgotFeedback.ok ? "status" : "alert"}
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold ${
+                    forgotFeedback.ok
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                      : "border-red-300 bg-red-50 text-red-900"
+                  }`}
+                >
+                  {forgotFeedback.text}
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={forgotSubmitting}
+                  onClick={() => setForgotOpen(false)}
+                  className="inline-flex min-h-11 items-center rounded-xl border border-slate-400 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-100"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="submit"
+                  disabled={forgotSubmitting}
+                  className="inline-flex min-h-11 items-center rounded-xl bg-sky-700 px-4 text-xs font-bold text-white hover:bg-sky-800 disabled:opacity-60"
+                >
+                  {forgotSubmitting ? "Mengirim..." : "Kirim Tautan Reset"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

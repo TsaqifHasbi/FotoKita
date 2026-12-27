@@ -113,7 +113,16 @@ export default function SiteTopbar() {
             <span className="text-sm font-semibold text-slate-600">Memuat akun...</span>
           ) : viewer.user ? (
             <>
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+              <Link
+                href="/account"
+                aria-current={pathname === "/account" ? "page" : undefined}
+                title="Buka Riwayat Draft LDR & Akun"
+                className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition ${
+                  pathname === "/account"
+                    ? "border-sky-600 bg-sky-50 text-sky-900"
+                    : "border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100"
+                }`}
+              >
                 <span className="max-w-[170px] truncate">{viewer.user.email}</span>
                 {tierLabel && (
                   <span
@@ -126,7 +135,7 @@ export default function SiteTopbar() {
                     {tierLabel}
                   </span>
                 )}
-              </div>
+              </Link>
               <button
                 type="button"
                 onClick={() => void logout()}
@@ -206,9 +215,22 @@ export default function SiteTopbar() {
             <div className="mt-2 border-t border-slate-200 pt-2">
               {viewer.user ? (
                 <div className="flex flex-col gap-2">
-                  <p className="px-2 text-xs font-bold text-slate-700">
-                    Masuk sebagai {viewer.user.email} ({tierLabel})
-                  </p>
+                  <Link
+                    href="/account"
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex min-h-11 items-center justify-between rounded-xl border px-3.5 text-xs font-bold ${
+                      pathname === "/account"
+                        ? "border-sky-600 bg-sky-50 text-sky-900"
+                        : "border-slate-300 bg-slate-50 text-slate-800"
+                    }`}
+                  >
+                    <span className="truncate">Riwayat &amp; Akun ({viewer.user.email})</span>
+                    {tierLabel && (
+                      <span className="ml-2 shrink-0 rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-extrabold text-slate-900">
+                        {tierLabel}
+                      </span>
+                    )}
+                  </Link>
                   <button
                     type="button"
                     onClick={() => {

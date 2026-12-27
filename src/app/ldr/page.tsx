@@ -36,6 +36,15 @@ export default function LdrHubPage() {
             Orang pertama membuat draft terlebih dahulu, lalu orang kedua menyesuaikan posisi
             bahunya memakai Ghost Pose Guide.
           </p>
+          <p className="mt-2 text-sm text-slate-700">
+            Pernah membuat draft sebelumnya?{" "}
+            <Link
+              href="/account"
+              className="inline-flex min-h-11 items-center font-bold text-sky-800 underline hover:text-sky-900"
+            >
+              Lihat Riwayat Draft LDR Saya
+            </Link>
+          </p>
         </div>
 
         <div className="mt-8 grid gap-5 md:grid-cols-2">

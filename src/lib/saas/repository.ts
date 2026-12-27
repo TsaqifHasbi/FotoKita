@@ -330,6 +330,26 @@ export async function authenticateLocalAccount(
   return profile;
 }
 
+export async function updateLocalAccountPassword(
+  userId: string,
+  nextPassword: string,
+): Promise<boolean> {
+  if (nextPassword.length < 6) {
+    throw new Error("Kata sandi minimal terdiri dari 6 karakter.");
+  }
+  return withSaasLock(async () => {
+    const db = await readLocalSaasDb();
+    const idx = db.users.findIndex((u) => u.id === userId);
+    if (idx === -1) return false;
+    db.users[idx] = {
+      ...db.users[idx],
+      passwordHash: hashPassword(nextPassword),
+    };
+    await writeLocalSaasDb(db);
+    return true;
+  });
+}
+
 // Assets Catalog Operations
 export async function listCatalogAssets(includeInactive = false): Promise<AssetRecord[]> {
   const sb = getSupabaseServiceAdmin();
