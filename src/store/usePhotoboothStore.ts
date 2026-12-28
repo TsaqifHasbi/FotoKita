@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { LAYOUTS } from "@/lib/canvas/layouts";
+import { CAMERA_MODE_MAP } from "@/lib/studio/cameraModes";
 import type {
+  CameraModeId,
   CaptureMode,
   CapturedSlot,
   FilterId,
@@ -22,6 +24,7 @@ export const DEFAULT_FRAME: FrameStyle = {
 };
 
 interface PhotoboothState {
+  cameraMode: CameraModeId;
   layoutId: LayoutId;
   step: StudioStep;
 
@@ -48,6 +51,7 @@ interface PhotoboothState {
   ldrMeta: LdrMeta;
   gesture: GestureSettings;
 
+  enterCameraMode: (modeId: CameraModeId, layoutOverride?: LayoutId) => void;
   setLayout: (id: LayoutId) => void;
   setStep: (s: StudioStep) => void;
   setDevice: (id: string | null) => void;
@@ -79,8 +83,9 @@ const emptySlots = (id: LayoutId) => Array.from({ length: LAYOUTS[id].slots.leng
 let stickerCounter = 0;
 
 export const usePhotoboothStore = create<PhotoboothState>((set, get) => ({
+  cameraMode: "photobooth",
   layoutId: "4-cut",
-  step: "capture",
+  step: "lobby",
 
   selectedDeviceId: null,
   isMirrored: true,
@@ -111,6 +116,35 @@ export const usePhotoboothStore = create<PhotoboothState>((set, get) => ({
     extraGesturesEnabled: false,
   },
 
+  enterCameraMode: (modeId, layoutOverride) => {
+    const spec = CAMERA_MODE_MAP[modeId];
+    const targetLayout = layoutOverride ?? spec.defaultLayout;
+    const prev = get();
+    const layoutChanged = prev.layoutId !== targetLayout;
+    set({
+      cameraMode: modeId,
+      layoutId: targetLayout,
+      step: "capture",
+      filterId: spec.defaultFilter,
+      brightness: spec.defaultBrightness,
+      contrast: spec.defaultContrast,
+      frameStyle: {
+        ...DEFAULT_FRAME,
+        type: spec.defaultFrame.type,
+        value: spec.defaultFrame.value,
+        textColor: spec.defaultFrame.textColor,
+      },
+      caption: spec.defaultCaption,
+      slots: layoutChanged ? emptySlots(targetLayout) : prev.slots,
+      activeSlotIndex: layoutChanged ? 0 : prev.activeSlotIndex,
+      stickers: layoutChanged ? [] : prev.stickers,
+      selectedStickerId: layoutChanged ? null : prev.selectedStickerId,
+      gesture: {
+        ...prev.gesture,
+        ...spec.gesturePreset,
+      },
+    });
+  },
   setLayout: (id) => {
     if (get().layoutId === id) return;
     set({ layoutId: id, slots: emptySlots(id), activeSlotIndex: 0, stickers: [], selectedStickerId: null });

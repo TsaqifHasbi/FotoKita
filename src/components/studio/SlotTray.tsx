@@ -42,7 +42,7 @@ function SlotThumb({ slot, ratio }: { slot: CapturedSlot; ratio: number }) {
   return <canvas ref={ref} width={w} height={Math.round(w / ratio)} className="h-full w-full" />;
 }
 
-export default function SlotTray() {
+export default function SlotTray({ compactLayoutSwitch = false }: { compactLayoutSwitch?: boolean }) {
   const layoutId = usePhotoboothStore((s) => s.layoutId);
   const slots = usePhotoboothStore((s) => s.slots);
   const active = usePhotoboothStore((s) => s.activeSlotIndex);
@@ -58,30 +58,35 @@ export default function SlotTray() {
 
   return (
     <section className="studio-panel space-y-4 p-4" aria-label="Slot foto">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-extrabold text-slate-900">Slot foto</h2>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-extrabold text-slate-900">{layout.name}</h2>
+          <p className="text-[11px] font-semibold text-slate-600">{layout.description}</p>
+        </div>
         <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-900 tabular-nums">
           {filled}/{slots.length} terisi
         </span>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {LAYOUT_LIST.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            aria-pressed={l.id === layoutId}
-            onClick={() => setLayout(l.id)}
-            className={`inline-flex min-h-11 shrink-0 items-center rounded-xl border px-3 text-xs font-bold transition ${
-              l.id === layoutId
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-500 bg-white text-slate-900 hover:bg-slate-100 active:bg-slate-200"
-            }`}
-          >
-            {l.name}
-          </button>
-        ))}
-      </div>
+      {!compactLayoutSwitch && (
+        <div className="flex flex-wrap gap-1.5">
+          {LAYOUT_LIST.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              aria-pressed={l.id === layoutId}
+              onClick={() => setLayout(l.id)}
+              className={`inline-flex min-h-11 shrink-0 items-center rounded-xl border px-3 text-xs font-bold transition ${
+                l.id === layoutId
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : "border-slate-500 bg-white text-slate-900 hover:bg-slate-100 active:bg-slate-200"
+              }`}
+            >
+              {l.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className={`grid gap-2 ${slots.length === 1 ? "grid-cols-1" : slots.length === 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4"}`}>
         {slots.map((slot, i) => {

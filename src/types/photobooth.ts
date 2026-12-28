@@ -97,6 +97,13 @@ export interface LdrMeta {
   cityB: string;
 }
 
-export type StudioStep = "capture" | "edit";
+export type StudioStep = "lobby" | "capture" | "edit";
+
+export type CameraModeId =
+  | "photobooth"
+  | "fotokita-blur"
+  | "facetime-reactions"
+  | "y2k-digicam"
+  | "korean-glow";
 export type TimerSeconds = 3 | 5 | 10;
 export type CaptureMode = "manual" | "auto";
