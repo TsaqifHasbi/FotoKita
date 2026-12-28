@@ -474,6 +474,39 @@ export default function LdrCaptureBooth({
     triggerCountdownRef.current = startCountdown;
   }, [startCountdown]);
 
+  // Spacebar shortcut: press Space to shoot (or cancel active countdown) when not focused on a form control
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.code !== "Space" && ev.key !== " ") return;
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+      const active = document.activeElement as HTMLElement | null;
+      if (active) {
+        const tag = active.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          tag === "BUTTON" ||
+          tag === "A" ||
+          active.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+
+      ev.preventDefault();
+      if (busyRef.current) {
+        cancelCountdown();
+      } else {
+        startCountdown();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [startCountdown, cancelCountdown]);
+
   // Unified 60 FPS Live Viewfinder + SelfieSegmenter + Ghost Pose Guide + HandLandmarker loop
   useEffect(() => {
     let raf = 0;
@@ -933,9 +966,14 @@ export default function LdrCaptureBooth({
               <button
                 type="button"
                 onClick={startCountdown}
+                aria-keyshortcuts="Space"
                 className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-sky-700 px-6 font-bold text-white transition hover:bg-sky-800 active:bg-sky-900"
               >
-                <Camera size={19} aria-hidden="true" /> Jepret Slot #{activeSlot + 1}
+                <Camera size={19} aria-hidden="true" />
+                <span>Jepret Slot #{activeSlot + 1}</span>
+                <kbd className="hidden rounded-md bg-sky-900/70 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-100 sm:inline-block">
+                  Spasi
+                </kbd>
               </button>
             )}
 

@@ -231,6 +231,39 @@ export default function CameraStage({ videoRef, camera, actionExtra, statusLine 
 
   useStudioLoop({ videoRef, canvasRef, hudRef, cameraReady, callbacksRef, blurRef });
 
+  // Spacebar shortcut: press Space to shoot (or cancel active countdown) when not focused on a form control
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.code !== "Space" && ev.key !== " ") return;
+      if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+      const active = document.activeElement as HTMLElement | null;
+      if (active) {
+        const tag = active.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          tag === "BUTTON" ||
+          tag === "A" ||
+          active.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+
+      ev.preventDefault();
+      if (busyRef.current) {
+        cancel();
+      } else {
+        startCountdown();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [startCountdown, cancel]);
+
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {
@@ -398,10 +431,15 @@ export default function CameraStage({ videoRef, camera, actionExtra, statusLine 
           <button
             type="button"
             onClick={startCountdown}
-            aria-label="Ambil foto"
+            aria-label="Ambil foto (tekan tombol Spasi)"
+            aria-keyshortcuts="Space"
             className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-sky-700 px-8 text-base font-bold text-white transition hover:bg-sky-800 active:bg-sky-900"
           >
-            <Camera size={20} aria-hidden="true" /> Jepret
+            <Camera size={20} aria-hidden="true" />
+            <span>Jepret</span>
+            <kbd className="hidden rounded-md bg-sky-900/70 px-1.5 py-0.5 font-mono text-[11px] font-bold text-sky-100 sm:inline-block">
+              Spasi
+            </kbd>
           </button>
         )}
 
