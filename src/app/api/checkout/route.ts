@@ -5,6 +5,21 @@ import { createPendingTransaction, getServerViewer } from "@/lib/saas/repository
 
 export const runtime = "nodejs";
 
+interface MidtransCoreAction {
+  name?: string;
+  method?: string;
+  url?: string;
+}
+
+interface MidtransCoreQrisResponse {
+  status_code?: string;
+  status_message?: string;
+  transaction_status?: string;
+  qr_string?: string;
+  expiry_time?: string;
+  actions?: MidtransCoreAction[];
+}
+
 export async function POST(request: Request) {
   const viewer = await getServerViewer();
   if (!viewer.user) {
@@ -21,19 +36,89 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Pilihan paket tidak valid." }, { status: 400 });
     }
 
+    // Server-authoritative pricing: never trust amount from client payload
     const plan = SUBSCRIPTION_PLANS[planId];
     const [tx, paymentMethods] = await Promise.all([
       createPendingTransaction(viewer.user.id, planId),
       listPaymentMethods(false).catch(() => []),
     ]);
 
-    const midtransServerKey = process.env.MIDTRANS_SERVER_KEY;
+    const midtransServerKey = process.env.MIDTRANS_SERVER_KEY?.trim();
     if (midtransServerKey) {
       const isProd = process.env.MIDTRANS_IS_PRODUCTION === "true";
+      const authHeader = Buffer.from(`${midtransServerKey}:`).toString("base64");
+      const modePref = process.env.MIDTRANS_CHECKOUT_MODE?.trim().toLowerCase() || "core_qris";
+
+      // 1. Preferred: Midtrans Core API QRIS (/v2/charge) so QRIS renders inline inside FotoKita's modal
+      if (modePref !== "snap") {
+        const coreEndpoint = isProd
+          ? "https://api.midtrans.com/v2/charge"
+          : "https://api.sandbox.midtrans.com/v2/charge";
+
+        const coreRes = await fetch(coreEndpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Basic ${authHeader}`,
+          },
+          body: JSON.stringify({
+            payment_type: "qris",
+            transaction_details: {
+              order_id: tx.payment_ref,
+              gross_amount: plan.amountIdr,
+            },
+            item_details: [
+              {
+                id: plan.id,
+                price: plan.amountIdr,
+                quantity: 1,
+                name: plan.name,
+              },
+            ],
+            customer_details: {
+              email: viewer.user.email,
+              first_name: viewer.user.fullName || "FotoKita User",
+            },
+            qris: {
+              acquirer: "gopay",
+            },
+          }),
+        });
+
+        const coreJson = (await coreRes.json()) as MidtransCoreQrisResponse;
+        const qrActionUrl =
+          coreJson.actions?.find((a) => a.name === "generate-qr-code")?.url ??
+          coreJson.actions?.[0]?.url ??
+          null;
+
+        if (
+          coreRes.ok &&
+          (coreJson.status_code === "201" || coreJson.status_code === "200") &&
+          (coreJson.qr_string || qrActionUrl)
+        ) {
+          return NextResponse.json({
+            transaction: tx,
+            gateway: "midtrans_qris",
+            redirectUrl: null,
+            snapToken: null,
+            autoQris: {
+              qrString: coreJson.qr_string ?? null,
+              qrImageUrl: qrActionUrl,
+              expiresAt: coreJson.expiry_time ?? null,
+              isSandbox: !isProd,
+            },
+            paymentMethods,
+            allowDevMock: process.env.NODE_ENV === "development",
+          });
+        }
+        // If Core API QRIS is not enabled yet on this merchant account, fall through cleanly to Midtrans Snap
+      }
+
+      // 2. Automatic fallback: Midtrans Snap (supports QRIS, GoPay, Bank VA on hosted/Snap checkout)
       const snapEndpoint = isProd
         ? "https://app.midtrans.com/snap/v1/transactions"
         : "https://app.sandbox.midtrans.com/snap/v1/transactions";
-      const authHeader = Buffer.from(`${midtransServerKey}:`).toString("base64");
 
       const snapRes = await fetch(snapEndpoint, {
         method: "POST",
@@ -78,12 +163,13 @@ export async function POST(request: Request) {
         gateway: "midtrans",
         redirectUrl: snapJson.redirect_url,
         snapToken: snapJson.token ?? null,
+        autoQris: null,
         paymentMethods,
         allowDevMock: process.env.NODE_ENV === "development",
       });
     }
 
-    const mayarApiKey = process.env.MAYAR_API_KEY;
+    const mayarApiKey = process.env.MAYAR_API_KEY?.trim();
     if (mayarApiKey) {
       const origin = new URL(request.url).origin;
       const mayarRes = await fetch("https://api.mayar.id/hl/v1/payment/create", {
@@ -115,6 +201,7 @@ export async function POST(request: Request) {
         gateway: "mayar",
         redirectUrl: mayarJson.data.link,
         snapToken: null,
+        autoQris: null,
         paymentMethods,
         allowDevMock: process.env.NODE_ENV === "development",
       });
@@ -125,6 +212,7 @@ export async function POST(request: Request) {
       gateway: "sandbox",
       redirectUrl: null,
       snapToken: null,
+      autoQris: null,
       paymentMethods,
       allowDevMock: process.env.NODE_ENV === "development",
     });

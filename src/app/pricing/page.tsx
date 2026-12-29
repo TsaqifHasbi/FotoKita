@@ -10,20 +10,35 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Loader2,
   Minus,
   QrCode,
+  RefreshCw,
   X,
 } from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
 import { useViewer } from "@/hooks/useViewer";
 import { formatIdr, SUBSCRIPTION_PLANS } from "@/lib/saas/plans";
 import { buildDynamicQrisPayload } from "@/lib/saas/qrisDynamic";
-import type { PaymentMethodRecord, PlanId, TransactionRecord } from "@/types/saas";
+import type {
+  PaymentMethodRecord,
+  PlanId,
+  TransactionRecord,
+  ViewerEntitlements,
+} from "@/types/saas";
+
+interface AutoQrisInfo {
+  qrString: string | null;
+  qrImageUrl: string | null;
+  expiresAt: string | null;
+  isSandbox: boolean;
+}
 
 interface CheckoutResult {
   transaction: TransactionRecord;
-  gateway: "midtrans" | "mayar" | "sandbox";
+  gateway: "midtrans_qris" | "midtrans" | "mayar" | "sandbox";
   redirectUrl: string | null;
+  autoQris?: AutoQrisInfo | null;
   paymentMethods?: PaymentMethodRecord[];
   allowDevMock: boolean;
 }
@@ -129,6 +144,8 @@ function PricingContent() {
   const [userConfirmedRef, setUserConfirmedRef] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
+  const [checkingLiveStatus, setCheckingLiveStatus] = useState(false);
+  const [showManualFallback, setShowManualFallback] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successNote, setSuccessNote] = useState<string | null>(
     paidRef ? `Pembayaran ${paidRef} diterima. Status akun diperbarui setelah webhook terverifikasi.` : null,
@@ -151,6 +168,51 @@ function PricingContent() {
       cancelled = true;
     };
   }, []);
+
+  // Auto-polling: while checkout modal is open for a pending order, check /api/checkout/status/[ref] every 3.5s.
+  // As soon as Midtrans / webhook settles the QRIS payment, close modal & unlock Pro immediately without manual action.
+  const activePaymentRef = checkoutData?.transaction.payment_ref ?? null;
+  const activePlanName = checkoutData
+    ? SUBSCRIPTION_PLANS[checkoutData.transaction.plan_name].name
+    : "";
+
+  const pollPaymentStatusOnce = async (refCode: string, manualTrigger = false) => {
+    if (manualTrigger) setCheckingLiveStatus(true);
+    try {
+      const res = await fetch(`/api/checkout/status/${encodeURIComponent(refCode)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        status?: string;
+        viewer?: ViewerEntitlements;
+      };
+      if (json.status === "paid") {
+        if (json.viewer) setViewer(json.viewer);
+        await refresh();
+        setSuccessNote(
+          `Pembayaran ${activePlanName} (Ref: ${refCode}) terverifikasi otomatis! Seluruh fitur FotoKita Pro kini aktif.`,
+        );
+        setCheckoutModalOpen(false);
+        setCheckoutData(null);
+      } else if (json.status === "failed") {
+        setError("Tagihan QRIS ini telah kedaluwarsa atau dibatalkan. Silakan buat tagihan baru.");
+      }
+    } catch {
+      /* ignore transient network errors during background poll */
+    } finally {
+      if (manualTrigger) setCheckingLiveStatus(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!checkoutModalOpen || !activePaymentRef) return;
+    const interval = window.setInterval(() => {
+      void pollPaymentStatusOnce(activePaymentRef, false);
+    }, 3500);
+    return () => window.clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkoutModalOpen, activePaymentRef]);
 
   const activePlan = SUBSCRIPTION_PLANS[selectedPlan];
   const isAlreadyPro = viewer.tier === "pro" || viewer.tier === "admin";
@@ -234,8 +296,14 @@ function PricingContent() {
         }
       }
       setCheckoutData(json);
+      setShowManualFallback(false);
       setCheckoutModalOpen(true);
-      if (json.redirectUrl && !json.allowDevMock && (!json.paymentMethods || json.paymentMethods.length === 0)) {
+      if (
+        !json.autoQris &&
+        json.redirectUrl &&
+        !json.allowDevMock &&
+        (!json.paymentMethods || json.paymentMethods.length === 0)
+      ) {
         window.location.assign(json.redirectUrl);
       }
     } catch (err) {
@@ -653,8 +721,168 @@ function PricingContent() {
                 </button>
               </div>
 
-              {paymentMethods.length > 0 ? (
+              {checkoutData.autoQris && !showManualFallback ? (
+                <div className="space-y-3 rounded-xl border border-emerald-300 bg-emerald-50/40 p-4 text-center">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-left">
+                    <div>
+                      <p className="text-sm font-extrabold text-slate-900">
+                        QRIS Otomatis (GoPay, DANA, OVO, ShopeePay, M-Banking)
+                      </p>
+                      <p className="text-xs text-slate-700">
+                        Paket langsung aktif otomatis beberapa detik setelah pembayaran berhasil.
+                      </p>
+                    </div>
+                    <span className="rounded-md bg-[#D1FAE5] px-2.5 py-1 text-[11px] font-extrabold text-[#065F46]">
+                      {checkoutData.autoQris.isSandbox ? "Sandbox Midtrans" : "Verifikasi Otomatis"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-2.5 pt-1">
+                    {checkoutData.autoQris.qrString ? (
+                      <div
+                        id="pricing-dynamic-qr-box"
+                        className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs"
+                      >
+                        <QRCodeCanvas
+                          value={checkoutData.autoQris.qrString}
+                          size={216}
+                          level="M"
+                          includeMargin={false}
+                        />
+                      </div>
+                    ) : checkoutData.autoQris.qrImageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={checkoutData.autoQris.qrImageUrl}
+                        alt="QRIS Pembayaran Otomatis FotoKita"
+                        className="h-56 w-56 rounded-xl border border-slate-200 bg-white object-contain p-2"
+                      />
+                    ) : null}
+
+                    <div className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-bold text-sky-900">
+                      <Loader2 size={14} className="animate-spin text-sky-700" aria-hidden="true" />
+                      <span>Menunggu pembayaran... status dicek otomatis setiap 3 detik</span>
+                    </div>
+
+                    {checkoutData.autoQris.expiresAt && (
+                      <p className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                        Batas waktu QR: {checkoutData.autoQris.expiresAt}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      {checkoutData.autoQris.qrString && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadDynamicQr(
+                              checkoutData.transaction.payment_ref,
+                              "FotoKita Pro QRIS",
+                              checkoutData.transaction.amount,
+                            )
+                          }
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-400 bg-white px-3.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+                        >
+                          <Download size={14} aria-hidden="true" />
+                          <span>Unduh Gambar QRIS</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={checkingLiveStatus}
+                        onClick={() =>
+                          void pollPaymentStatusOnce(checkoutData.transaction.payment_ref, true)
+                        }
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          size={14}
+                          className={checkingLiveStatus ? "animate-spin" : ""}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {checkingLiveStatus ? "Mengecek..." : "Cek Status Pembayaran Sekarang"}
+                        </span>
+                      </button>
+                    </div>
+
+                    {checkoutData.autoQris.isSandbox && (
+                      <div className="w-full space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-left text-[11px] leading-relaxed text-slate-700">
+                        <p className="font-extrabold text-amber-950">
+                          Cara tes bayar gratis di Sandbox Midtrans:
+                        </p>
+                        <ol className="list-decimal space-y-1 pl-4">
+                          <li>
+                            Klik tombol <strong>Salin URL QR Sandbox</strong> di bawah.
+                          </li>
+                          <li>
+                            Buka{" "}
+                            <a
+                              href="https://simulator.sandbox.midtrans.com/v2/qris/index"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-bold text-sky-800 underline"
+                            >
+                              Midtrans QRIS Simulator
+                            </a>
+                            , tempel URL tersebut ke kolom <em>QR Code Image URL</em>, klik{" "}
+                            <strong>Scan QR</strong> lalu klik <strong>Pay</strong>.
+                          </li>
+                          <li>
+                            Kembali ke tab ini: dalam ~3 detik status Pro Anda otomatis aktif!
+                          </li>
+                        </ol>
+                        {checkoutData.autoQris.qrImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyValue("sandbox_qr_url", checkoutData.autoQris!.qrImageUrl!)
+                            }
+                            className="mt-1 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3 text-xs font-bold text-slate-900 hover:bg-amber-100/50"
+                          >
+                            {copiedKey === "sandbox_qr_url" ? (
+                              <CheckCircle2
+                                size={14}
+                                className="text-emerald-700"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Copy size={14} aria-hidden="true" />
+                            )}
+                            <span>
+                              {copiedKey === "sandbox_qr_url"
+                                ? "URL QR Tersalin! Tempel di Simulator Midtrans"
+                                : "Salin URL QR Sandbox"}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {paymentMethods.length > 0 && (
+                    <div className="border-t border-emerald-200 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowManualFallback(true)}
+                        className="inline-flex min-h-11 items-center px-2 text-xs font-bold text-slate-700 underline hover:text-slate-900"
+                      >
+                        Pilih transfer rekening bank / metode manual lainnya
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : paymentMethods.length > 0 ? (
                 <div className="space-y-3">
+                  {checkoutData.autoQris && (
+                    <button
+                      type="button"
+                      onClick={() => setShowManualFallback(false)}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-sky-700 bg-sky-50 px-3 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
+                    >
+                      Kembali ke QRIS Otomatis (Langsung Aktif Tanpa Menunggu Admin)
+                    </button>
+                  )}
                   <div>
                     <p className="mb-1.5 text-xs font-extrabold text-slate-800">
                       Pilih Opsi Pembayaran (QRIS / Bank)
