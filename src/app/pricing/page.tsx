@@ -36,9 +36,15 @@ interface AutoQrisInfo {
 
 interface CheckoutResult {
   transaction: TransactionRecord;
-  gateway: "midtrans_qris" | "midtrans" | "mayar" | "sandbox";
+  gateway:
+    | "midtrans_qris"
+    | "midtrans_pending_channel"
+    | "midtrans"
+    | "mayar"
+    | "sandbox";
   redirectUrl: string | null;
   autoQris?: AutoQrisInfo | null;
+  channelNotice?: string | null;
   paymentMethods?: PaymentMethodRecord[];
   allowDevMock: boolean;
 }
@@ -1067,28 +1073,11 @@ function PricingContent() {
                     </div>
                   )}
                 </div>
-              ) : checkoutData.redirectUrl ? (
-                <a
-                  href={checkoutData.redirectUrl}
-                  className="flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800"
-                >
-                  Buka Halaman Pembayaran ({checkoutData.gateway})
-                </a>
               ) : (
-                <p className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
-                  Tagihan dibuat dengan nominal{" "}
-                  <strong>{formatIdr(checkoutData.transaction.amount)}</strong>. Admin belum
-                  menambahkan opsi QRIS atau rekening bank di halaman /admin.
+                <p className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700">
+                  {checkoutData.channelNotice ||
+                    "Metode pembayaran QRIS otomatis sedang dalam tahap aktivasi. Silakan coba kembali beberapa saat lagi."}
                 </p>
-              )}
-
-              {checkoutData.redirectUrl && paymentMethods.length > 0 && (
-                <a
-                  href={checkoutData.redirectUrl}
-                  className="flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-900 hover:bg-slate-100"
-                >
-                  Atau Bayar Otomatis via {checkoutData.gateway}
-                </a>
               )}
 
               {(allowDevMock || checkoutData.allowDevMock) && (

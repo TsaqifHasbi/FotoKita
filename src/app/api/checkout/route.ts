@@ -112,10 +112,25 @@ export async function POST(request: Request) {
             allowDevMock: process.env.NODE_ENV === "development",
           });
         }
-        // If Core API QRIS is not enabled yet on this merchant account, fall through cleanly to Midtrans Snap
+
+        // In default core_qris mode, never bounce the user to an empty external Midtrans Snap page
+        // while the merchant's Production QRIS channel is still awaiting Midtrans KYC approval (402).
+        return NextResponse.json({
+          transaction: tx,
+          gateway: "midtrans_pending_channel",
+          redirectUrl: null,
+          snapToken: null,
+          autoQris: null,
+          channelNotice:
+            coreJson.status_code === "402"
+              ? "Metode QRIS otomatis sedang dalam proses aktivasi oleh Midtrans."
+              : coreJson.status_message || null,
+          paymentMethods,
+          allowDevMock: process.env.NODE_ENV === "development",
+        });
       }
 
-      // 2. Automatic fallback: Midtrans Snap (supports QRIS, GoPay, Bank VA on hosted/Snap checkout)
+      // 2. Explicit opt-in only (MIDTRANS_CHECKOUT_MODE=snap): Midtrans Snap hosted page
       const snapEndpoint = isProd
         ? "https://app.midtrans.com/snap/v1/transactions"
         : "https://app.sandbox.midtrans.com/snap/v1/transactions";
