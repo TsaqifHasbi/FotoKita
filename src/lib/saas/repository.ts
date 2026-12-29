@@ -759,8 +759,15 @@ export async function adminDeleteUser(targetUserId: string): Promise<boolean> {
 export async function createPendingTransaction(
   userId: string,
   planId: PlanId,
+  overrideAmountIdr?: number,
 ): Promise<TransactionRecord> {
   const plan = SUBSCRIPTION_PLANS[planId];
+  const resolvedAmount =
+    typeof overrideAmountIdr === "number" &&
+    Number.isFinite(overrideAmountIdr) &&
+    overrideAmountIdr >= 1000
+      ? Math.round(overrideAmountIdr)
+      : plan.amountIdr;
   const paymentRef = `FK-${planId === "pro_weekly" ? "WK" : "MO"}-${Date.now()}-${crypto
     .randomBytes(3)
     .toString("hex")
@@ -773,7 +780,7 @@ export async function createPendingTransaction(
       .insert({
         user_id: userId,
         plan_name: planId,
-        amount: plan.amountIdr,
+        amount: resolvedAmount,
         status: "pending",
         payment_ref: paymentRef,
       })
@@ -791,7 +798,7 @@ export async function createPendingTransaction(
       id: crypto.randomUUID(),
       user_id: userId,
       plan_name: planId,
-      amount: plan.amountIdr,
+      amount: resolvedAmount,
       status: "pending",
       payment_ref: paymentRef,
       created_at: new Date().toISOString(),
@@ -800,6 +807,22 @@ export async function createPendingTransaction(
     await writeLocalSaasDb(db);
     return tx;
   });
+}
+
+export async function hasUserPaidProTransaction(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  const sb = getSupabaseServiceAdmin();
+  if (sb) {
+    const { count, error } = await sb
+      .from("transactions")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("status", "paid");
+    if (error) return false;
+    return (count ?? 0) > 0;
+  }
+  const db = await readLocalSaasDb();
+  return db.transactions.some((t) => t.user_id === userId && t.status === "paid");
 }
 
 export async function getTransactionByRef(paymentRef: string): Promise<TransactionRecord | null> {

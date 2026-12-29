@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { listPaymentMethods } from "@/lib/saas/paymentStore";
+import { listPaymentMethods, recordTransactionPricingMeta } from "@/lib/saas/paymentStore";
 import { isPlanId, SUBSCRIPTION_PLANS } from "@/lib/saas/plans";
+import { resolvePricingQuotesForUser } from "@/lib/saas/promoStore";
 import { createPendingTransaction, getServerViewer } from "@/lib/saas/repository";
 
 export const runtime = "nodejs";
@@ -36,12 +37,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Pilihan paket tidak valid." }, { status: 400 });
     }
 
-    // Server-authoritative pricing: never trust amount from client payload
+    // Server-authoritative pricing + promo resolution (first-purchase & recurring annual date events)
     const plan = SUBSCRIPTION_PLANS[planId];
+    const quotes = await resolvePricingQuotesForUser(viewer.user.id);
+    const quote = quotes.plans[planId];
+    const chargeAmount = quote.finalAmount;
+
     const [tx, paymentMethods] = await Promise.all([
-      createPendingTransaction(viewer.user.id, planId),
+      createPendingTransaction(viewer.user.id, planId, chargeAmount),
       listPaymentMethods(false).catch(() => []),
     ]);
+
+    if (quote.discountAmount > 0 || quote.appliedPromoLabel) {
+      await recordTransactionPricingMeta({
+        paymentRef: tx.payment_ref,
+        baseAmount: quote.baseAmount,
+        discountAmount: quote.discountAmount,
+        promoLabel: quote.appliedPromoLabel,
+      }).catch(() => undefined);
+    }
+
+    const itemName = quote.appliedPromoLabel
+      ? `${plan.name} (${quote.appliedPromoLabel})`.slice(0, 50)
+      : plan.name;
 
     const midtransServerKey = process.env.MIDTRANS_SERVER_KEY?.trim();
     if (midtransServerKey) {
@@ -66,14 +84,14 @@ export async function POST(request: Request) {
             payment_type: "qris",
             transaction_details: {
               order_id: tx.payment_ref,
-              gross_amount: plan.amountIdr,
+              gross_amount: chargeAmount,
             },
             item_details: [
               {
                 id: plan.id,
-                price: plan.amountIdr,
+                price: chargeAmount,
                 quantity: 1,
-                name: plan.name,
+                name: itemName,
               },
             ],
             customer_details: {
@@ -108,6 +126,7 @@ export async function POST(request: Request) {
               expiresAt: coreJson.expiry_time ?? null,
               isSandbox: !isProd,
             },
+            appliedPromo: quote.discountAmount > 0 ? quote : null,
             paymentMethods,
             allowDevMock: process.env.NODE_ENV === "development",
           });
@@ -125,6 +144,7 @@ export async function POST(request: Request) {
             coreJson.status_code === "402"
               ? "Metode QRIS otomatis sedang dalam proses aktivasi oleh Midtrans."
               : coreJson.status_message || null,
+          appliedPromo: quote.discountAmount > 0 ? quote : null,
           paymentMethods,
           allowDevMock: process.env.NODE_ENV === "development",
         });
@@ -145,14 +165,14 @@ export async function POST(request: Request) {
         body: JSON.stringify({
           transaction_details: {
             order_id: tx.payment_ref,
-            gross_amount: plan.amountIdr,
+            gross_amount: chargeAmount,
           },
           item_details: [
             {
               id: plan.id,
-              price: plan.amountIdr,
+              price: chargeAmount,
               quantity: 1,
-              name: plan.name,
+              name: itemName,
             },
           ],
           customer_details: {
@@ -179,6 +199,7 @@ export async function POST(request: Request) {
         redirectUrl: snapJson.redirect_url,
         snapToken: snapJson.token ?? null,
         autoQris: null,
+        appliedPromo: quote.discountAmount > 0 ? quote : null,
         paymentMethods,
         allowDevMock: process.env.NODE_ENV === "development",
       });
@@ -196,8 +217,8 @@ export async function POST(request: Request) {
         body: JSON.stringify({
           name: viewer.user.fullName || viewer.user.email,
           email: viewer.user.email,
-          amount: plan.amountIdr,
-          description: `${plan.name} (${tx.payment_ref})`,
+          amount: chargeAmount,
+          description: `${itemName} (${tx.payment_ref})`,
           redirectUrl: `${origin}/pricing?paid_ref=${encodeURIComponent(tx.payment_ref)}`,
           extraData: { payment_ref: tx.payment_ref },
         }),
@@ -228,6 +249,7 @@ export async function POST(request: Request) {
       redirectUrl: null,
       snapToken: null,
       autoQris: null,
+      appliedPromo: quote.discountAmount > 0 ? quote : null,
       paymentMethods,
       allowDevMock: process.env.NODE_ENV === "development",
     });

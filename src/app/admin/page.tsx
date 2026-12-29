@@ -2,9 +2,11 @@ import { redirect } from "next/navigation";
 import AdminDashboardClient from "@/components/admin/AdminDashboardClient";
 import { getFrameUsageAnalytics } from "@/lib/saas/frameAnalytics";
 import {
+  getAdminIncomeSummary,
   listPaymentMethods,
   listTransactionsForAdmin,
 } from "@/lib/saas/paymentStore";
+import { readPromoSettings } from "@/lib/saas/promoStore";
 import {
   getAdminMetricsSummary,
   getServerViewer,
@@ -28,15 +30,25 @@ export default async function AdminPage() {
   }
 
   const assetsPromise = listCatalogAssets(true);
-  const [summary, assets, users, frameAnalytics, paymentMethods, transactions] =
-    await Promise.all([
-      getAdminMetricsSummary(),
-      assetsPromise,
-      listProfilesForAdmin(""),
-      getFrameUsageAnalytics(assetsPromise),
-      listPaymentMethods(true),
-      listTransactionsForAdmin(),
-    ]);
+  const [
+    summary,
+    assets,
+    users,
+    frameAnalytics,
+    paymentMethods,
+    transactions,
+    promoSettings,
+    incomeSummary,
+  ] = await Promise.all([
+    getAdminMetricsSummary(),
+    assetsPromise,
+    listProfilesForAdmin(""),
+    getFrameUsageAnalytics(assetsPromise),
+    listPaymentMethods(true),
+    listTransactionsForAdmin(),
+    readPromoSettings(),
+    getAdminIncomeSummary(),
+  ]);
 
   return (
     <AdminDashboardClient
@@ -46,6 +58,8 @@ export default async function AdminPage() {
       initialFrameAnalytics={frameAnalytics}
       initialPaymentMethods={paymentMethods}
       initialTransactions={transactions}
+      initialPromoSettings={promoSettings}
+      initialIncome={incomeSummary}
       currentAdminId={viewer.user.id}
     />
   );

@@ -23,6 +23,8 @@ import { buildDynamicQrisPayload } from "@/lib/saas/qrisDynamic";
 import type {
   PaymentMethodRecord,
   PlanId,
+  PricingQuoteResponse,
+  ResolvedPlanPricing,
   TransactionRecord,
   ViewerEntitlements,
 } from "@/types/saas";
@@ -44,6 +46,7 @@ interface CheckoutResult {
     | "sandbox";
   redirectUrl: string | null;
   autoQris?: AutoQrisInfo | null;
+  appliedPromo?: ResolvedPlanPricing | null;
   channelNotice?: string | null;
   paymentMethods?: PaymentMethodRecord[];
   allowDevMock: boolean;
@@ -152,6 +155,7 @@ function PricingContent() {
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
   const [checkingLiveStatus, setCheckingLiveStatus] = useState(false);
   const [showManualFallback, setShowManualFallback] = useState(false);
+  const [pricingQuotes, setPricingQuotes] = useState<PricingQuoteResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successNote, setSuccessNote] = useState<string | null>(
     paidRef ? `Pembayaran ${paidRef} diterima. Status akun diperbarui setelah webhook terverifikasi.` : null,
@@ -174,6 +178,21 @@ function PricingContent() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/pricing/quotes", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: PricingQuoteResponse | null) => {
+        if (!cancelled && json && json.plans) {
+          setPricingQuotes(json);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [viewer.user?.id, viewer.tier]);
 
   // Auto-polling: while checkout modal is open for a pending order, check /api/checkout/status/[ref] every 3.5s.
   // As soon as Midtrans / webhook settles the QRIS payment, close modal & unlock Pro immediately without manual action.
@@ -221,6 +240,9 @@ function PricingContent() {
   }, [checkoutModalOpen, activePaymentRef]);
 
   const activePlan = SUBSCRIPTION_PLANS[selectedPlan];
+  const activeQuote = pricingQuotes?.plans[selectedPlan] ?? null;
+  const effectivePlanAmount = activeQuote ? activeQuote.finalAmount : activePlan.amountIdr;
+  const hasActiveDiscount = Boolean(activeQuote && activeQuote.discountAmount > 0);
   const isAlreadyPro = viewer.tier === "pro" || viewer.tier === "admin";
   const activeMethod =
     paymentMethods.find((m) => m.id === selectedMethodId) ?? paymentMethods[0] ?? null;
@@ -519,14 +541,28 @@ function PricingContent() {
                   Aktif {activePlan.periodLabel}
                 </span>
               </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <p className="text-3xl font-extrabold text-slate-900">
-                  {formatIdr(activePlan.amountIdr)}
+              <div className="mt-3 flex flex-wrap items-baseline gap-2">
+                {hasActiveDiscount && activeQuote && (
+                  <span className="text-base font-bold text-slate-500 line-through tabular-nums">
+                    {formatIdr(activeQuote.baseAmount)}
+                  </span>
+                )}
+                <p className="text-3xl font-extrabold text-slate-900 tabular-nums">
+                  {formatIdr(effectivePlanAmount)}
                 </p>
                 <span className="text-sm font-semibold text-slate-600">
                   / {activePlan.periodLabel}
                 </span>
               </div>
+              {hasActiveDiscount && activeQuote?.appliedPromoLabel && (
+                <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-300 bg-[#D1FAE5] px-2.5 py-1 text-xs font-extrabold text-[#065F46]">
+                  <span>{activeQuote.eventBadge || activeQuote.appliedPromoLabel}</span>
+                  <span className="tabular-nums">
+                    · Hemat {formatIdr(activeQuote.discountAmount)} (-
+                    {activeQuote.discountPercentEquiv}%)
+                  </span>
+                </div>
+              )}
               <p className="mt-1.5 text-sm text-slate-700">{activePlan.description}</p>
 
               <ul className="mt-6 space-y-2.5 text-sm text-slate-800">
@@ -586,8 +622,8 @@ function PricingContent() {
                   : checkingOut
                     ? "Menyiapkan Tagihan..."
                     : selectedPlan === "pro_weekly"
-                      ? "Pilih Pro Mingguan (Rp 15.000)"
-                      : "Pilih Pro Bulanan (Rp 39.000)"}
+                      ? `Pilih Pro Mingguan (${formatIdr(effectivePlanAmount)})`
+                      : `Pilih Pro Bulanan (${formatIdr(effectivePlanAmount)})`}
               </button>
 
               {checkoutData && !checkoutModalOpen && (
@@ -710,9 +746,22 @@ function PricingContent() {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
                 <div>
                   <p className="text-xs font-bold text-slate-700">Total Nominal yang Harus Dibayar</p>
-                  <p className="mt-0.5 text-3xl font-extrabold tracking-tight text-slate-900">
-                    {formatIdr(checkoutData.transaction.amount)}
-                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                    {checkoutData.appliedPromo && checkoutData.appliedPromo.discountAmount > 0 && (
+                      <span className="text-sm font-bold text-slate-500 line-through tabular-nums">
+                        {formatIdr(checkoutData.appliedPromo.baseAmount)}
+                      </span>
+                    )}
+                    <p className="text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+                      {formatIdr(checkoutData.transaction.amount)}
+                    </p>
+                  </div>
+                  {checkoutData.appliedPromo && checkoutData.appliedPromo.appliedPromoLabel && (
+                    <p className="mt-1 text-xs font-extrabold text-[#065F46]">
+                      Promo diterapkan: {checkoutData.appliedPromo.appliedPromoLabel} (-
+                      {formatIdr(checkoutData.appliedPromo.discountAmount)})
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

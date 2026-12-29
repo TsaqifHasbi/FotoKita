@@ -14,8 +14,13 @@ import {
   X,
 } from "lucide-react";
 import SiteTopbar from "@/components/common/SiteTopbar";
+import {
+  AdminIncomeSection,
+  AdminPromosSection,
+} from "@/components/admin/AdminPromoIncomeSections";
 import { formatIdr } from "@/lib/saas/plans";
 import type {
+  AdminIncomeSummary,
   AdminMetricsSummary,
   AdminTransactionView,
   AssetRecord,
@@ -25,6 +30,7 @@ import type {
   PaymentMethodKind,
   PaymentMethodRecord,
   ProfileRecord,
+  PromoSettingsDoc,
   UserRole,
 } from "@/types/saas";
 
@@ -35,6 +41,8 @@ interface AdminDashboardClientProps {
   initialFrameAnalytics: FrameUsageAnalyticsSummary;
   initialPaymentMethods: PaymentMethodRecord[];
   initialTransactions: AdminTransactionView[];
+  initialPromoSettings: PromoSettingsDoc;
+  initialIncome: AdminIncomeSummary;
   currentAdminId: string;
 }
 
@@ -79,9 +87,13 @@ export default function AdminDashboardClient({
   initialFrameAnalytics,
   initialPaymentMethods,
   initialTransactions,
+  initialPromoSettings,
+  initialIncome,
   currentAdminId,
 }: AdminDashboardClientProps) {
-  const [section, setSection] = useState<"assets" | "users" | "payments">("assets");
+  const [section, setSection] = useState<
+    "assets" | "users" | "payments" | "promos" | "income"
+  >("assets");
   const [summary, setSummary] = useState<AdminMetricsSummary>(initialSummary);
   const [frameAnalytics, setFrameAnalytics] =
     useState<FrameUsageAnalyticsSummary>(initialFrameAnalytics);
@@ -495,46 +507,72 @@ export default function AdminDashboardClient({
           <div
             role="tablist"
             aria-label="Pilih ruang kerja admin"
-            className="inline-flex rounded-xl border border-slate-300 bg-white p-1"
+            className="flex flex-wrap gap-1 rounded-xl border border-slate-300 bg-white p-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={section === "assets"}
               onClick={() => setSection("assets")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-bold transition ${
+              className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition sm:text-sm ${
                 section === "assets"
                   ? "bg-slate-900 text-white"
                   : "text-slate-700 hover:bg-slate-100"
               }`}
             >
-              Manajemen Aset ({assets.length})
+              Aset ({assets.length})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={section === "users"}
               onClick={() => setSection("users")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-bold transition ${
+              className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition sm:text-sm ${
                 section === "users"
                   ? "bg-slate-900 text-white"
                   : "text-slate-700 hover:bg-slate-100"
               }`}
             >
-              Manajemen User ({summary.totalUsers})
+              User ({summary.totalUsers})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={section === "payments"}
               onClick={() => setSection("payments")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-bold transition ${
+              className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition sm:text-sm ${
                 section === "payments"
                   ? "bg-slate-900 text-white"
                   : "text-slate-700 hover:bg-slate-100"
               }`}
             >
-              Pembayaran &amp; Transaksi ({paymentMethods.length})
+              Pembayaran ({paymentMethods.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "promos"}
+              onClick={() => setSection("promos")}
+              className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition sm:text-sm ${
+                section === "promos"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Promo &amp; Event
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "income"}
+              onClick={() => setSection("income")}
+              className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition sm:text-sm ${
+                section === "income"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Income ({formatIdr(initialIncome.totalGrossIdr)})
             </button>
           </div>
         </div>
@@ -1608,6 +1646,14 @@ export default function AdminDashboardClient({
               </div>
             )}
           </section>
+        )}
+
+        {section === "promos" && (
+          <AdminPromosSection initialPromoSettings={initialPromoSettings} />
+        )}
+
+        {section === "income" && (
+          <AdminIncomeSection initialIncome={initialIncome} transactions={transactions} />
         )}
       </main>
 

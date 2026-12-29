@@ -1,9 +1,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { SUBSCRIPTION_PLANS } from "@/lib/saas/plans";
 import { getSupabaseServiceAdmin, listProfilesForAdmin } from "@/lib/saas/repository";
 import type {
+  AdminIncomeSummary,
   AdminTransactionView,
+  IncomeMonthlyPoint,
   PaymentMethodKind,
   PaymentMethodRecord,
   TransactionPaymentMeta,
@@ -196,19 +199,46 @@ export async function recordUserPaymentConfirmation(input: {
   methodLabel: string | null;
   senderName: string | null;
 }): Promise<TransactionPaymentMeta> {
-  const entry: TransactionPaymentMeta = {
-    paymentRef: input.paymentRef,
-    methodId: input.methodId,
-    methodLabel: input.methodLabel?.trim().slice(0, 80) || null,
-    senderName: input.senderName?.trim().slice(0, 80) || null,
-    userConfirmedAt: new Date().toISOString(),
-  };
-
   return withPaymentLock(async () => {
     const doc = await readPaymentDoc();
+    const prev = doc.txMeta[input.paymentRef];
+    const entry: TransactionPaymentMeta = {
+      paymentRef: input.paymentRef,
+      methodId: input.methodId,
+      methodLabel: input.methodLabel?.trim().slice(0, 80) || prev?.methodLabel || null,
+      senderName: input.senderName?.trim().slice(0, 80) || prev?.senderName || null,
+      userConfirmedAt: new Date().toISOString(),
+      baseAmount: prev?.baseAmount,
+      discountAmount: prev?.discountAmount,
+      promoLabel: prev?.promoLabel ?? null,
+    };
     doc.txMeta[input.paymentRef] = entry;
     await writePaymentDoc(doc);
     return entry;
+  });
+}
+
+export async function recordTransactionPricingMeta(input: {
+  paymentRef: string;
+  baseAmount: number;
+  discountAmount: number;
+  promoLabel: string | null;
+}): Promise<void> {
+  if (input.discountAmount <= 0 && !input.promoLabel) return;
+  await withPaymentLock(async () => {
+    const doc = await readPaymentDoc();
+    const prev = doc.txMeta[input.paymentRef];
+    doc.txMeta[input.paymentRef] = {
+      paymentRef: input.paymentRef,
+      methodId: prev?.methodId ?? null,
+      methodLabel: prev?.methodLabel ?? null,
+      senderName: prev?.senderName ?? null,
+      userConfirmedAt: prev?.userConfirmedAt ?? null,
+      baseAmount: input.baseAmount,
+      discountAmount: input.discountAmount,
+      promoLabel: input.promoLabel,
+    };
+    await writePaymentDoc(doc);
   });
 }
 
@@ -246,6 +276,9 @@ export async function listTransactionsForAdmin(): Promise<AdminTransactionView[]
     .map((tx) => {
       const prof = profileMap.get(tx.user_id);
       const meta = doc.txMeta[tx.payment_ref];
+      const defaultBase = SUBSCRIPTION_PLANS[tx.plan_name]?.amountIdr ?? tx.amount;
+      const baseAmount = meta?.baseAmount ?? Math.max(defaultBase, tx.amount);
+      const discountAmount = meta?.discountAmount ?? Math.max(0, baseAmount - tx.amount);
       return {
         ...tx,
         userEmail: prof?.email ?? tx.user_id,
@@ -253,8 +286,164 @@ export async function listTransactionsForAdmin(): Promise<AdminTransactionView[]
         methodLabel: meta?.methodLabel ?? null,
         senderName: meta?.senderName ?? null,
         userConfirmedAt: meta?.userConfirmedAt ?? null,
+        baseAmount,
+        discountAmount,
+        promoLabel: meta?.promoLabel ?? (discountAmount > 0 ? "Diskon Promo" : null),
       };
     });
+}
+
+export async function getAdminIncomeSummary(): Promise<AdminIncomeSummary> {
+  const doc = await readPaymentDoc();
+  let rows: TransactionRecord[] = [];
+  const sb = getSupabaseServiceAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from("transactions")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(2000);
+    if (!error && Array.isArray(data)) {
+      rows = data as TransactionRecord[];
+    }
+  } else {
+    try {
+      const raw = await fs.readFile(LOCAL_SAAS_FILE, "utf8");
+      const parsed = JSON.parse(raw) as { transactions?: TransactionRecord[] };
+      rows = Array.isArray(parsed.transactions) ? parsed.transactions : [];
+    } catch {
+      rows = [];
+    }
+  }
+
+  // Standard QRIS MDR rate (0.7%) for realistic net payout estimation
+  const QRIS_MDR_RATE = 0.007;
+  const now = new Date();
+  const wibFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const todayWib = wibFormatter.format(now); // YYYY-MM-DD
+  const thisMonthWib = todayWib.slice(0, 7); // YYYY-MM
+  const sevenDaysAgoMs = now.getTime() - 7 * 86400 * 1000;
+
+  let totalGrossIdr = 0;
+  let totalEstimatedNetIdr = 0;
+  let thisMonthGrossIdr = 0;
+  let thisMonthNetIdr = 0;
+  let todayGrossIdr = 0;
+  let last7DaysGrossIdr = 0;
+  let paidTransactionsCount = 0;
+  let pendingTransactionsCount = 0;
+  let failedTransactionsCount = 0;
+  let totalDiscountGivenIdr = 0;
+
+  const byPlan = {
+    pro_weekly: { count: 0, grossIdr: 0 },
+    pro_monthly: { count: 0, grossIdr: 0 },
+  };
+
+  // Build last 6 calendar months bucket (oldest -> newest)
+  const monthBuckets = new Map<string, IncomeMonthlyPoint>();
+  const monthNamesId = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+  ];
+  for (let offset = 5; offset >= 0; offset--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 15));
+    const ym = wibFormatter.format(d).slice(0, 7);
+    const [yr, mo] = ym.split("-");
+    const label = `${monthNamesId[Math.max(0, Number(mo) - 1)]} ${yr}`;
+    monthBuckets.set(ym, {
+      monthKey: ym,
+      monthLabel: label,
+      grossIdr: 0,
+      netEstimatedIdr: 0,
+      paidCount: 0,
+    });
+  }
+
+  for (const tx of rows) {
+    if (tx.status === "pending") {
+      pendingTransactionsCount += 1;
+      continue;
+    }
+    if (tx.status === "failed") {
+      failedTransactionsCount += 1;
+      continue;
+    }
+    if (tx.status !== "paid") continue;
+
+    paidTransactionsCount += 1;
+    const gross = Number(tx.amount) || 0;
+    const net = Math.max(0, gross - Math.round(gross * QRIS_MDR_RATE));
+    totalGrossIdr += gross;
+    totalEstimatedNetIdr += net;
+
+    const meta = doc.txMeta[tx.payment_ref];
+    const defaultBase = SUBSCRIPTION_PLANS[tx.plan_name]?.amountIdr ?? gross;
+    const baseAmount = meta?.baseAmount ?? Math.max(defaultBase, gross);
+    const disc = meta?.discountAmount ?? Math.max(0, baseAmount - gross);
+    totalDiscountGivenIdr += disc;
+
+    if (tx.plan_name === "pro_weekly" || tx.plan_name === "pro_monthly") {
+      byPlan[tx.plan_name].count += 1;
+      byPlan[tx.plan_name].grossIdr += gross;
+    }
+
+    const txDate = new Date(tx.created_at);
+    const txDayWib = wibFormatter.format(txDate);
+    const txMonthWib = txDayWib.slice(0, 7);
+
+    if (txDayWib === todayWib) {
+      todayGrossIdr += gross;
+    }
+    if (txMonthWib === thisMonthWib) {
+      thisMonthGrossIdr += gross;
+      thisMonthNetIdr += net;
+    }
+    if (txDate.getTime() >= sevenDaysAgoMs) {
+      last7DaysGrossIdr += gross;
+    }
+
+    const bucket = monthBuckets.get(txMonthWib);
+    if (bucket) {
+      bucket.grossIdr += gross;
+      bucket.netEstimatedIdr += net;
+      bucket.paidCount += 1;
+    }
+  }
+
+  const averageOrderValueIdr =
+    paidTransactionsCount > 0 ? Math.round(totalGrossIdr / paidTransactionsCount) : 0;
+
+  return {
+    totalGrossIdr,
+    totalEstimatedNetIdr,
+    thisMonthGrossIdr,
+    thisMonthNetIdr,
+    todayGrossIdr,
+    last7DaysGrossIdr,
+    paidTransactionsCount,
+    pendingTransactionsCount,
+    failedTransactionsCount,
+    averageOrderValueIdr,
+    totalDiscountGivenIdr,
+    byPlan,
+    monthlySeries: Array.from(monthBuckets.values()),
+  };
 }
 
 export async function listTransactionsForUser(userId: string): Promise<UserTransactionView[]> {
@@ -295,6 +484,9 @@ export async function listTransactionsForUser(userId: string): Promise<UserTrans
         methodLabel: meta?.methodLabel ?? null,
         senderName: meta?.senderName ?? null,
         userConfirmedAt: meta?.userConfirmedAt ?? null,
+        baseAmount: meta?.baseAmount,
+        discountAmount: meta?.discountAmount,
+        promoLabel: meta?.promoLabel ?? null,
       };
     });
 }

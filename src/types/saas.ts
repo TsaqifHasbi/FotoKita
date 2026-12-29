@@ -122,6 +122,9 @@ export interface TransactionPaymentMeta {
   methodLabel: string | null;
   senderName: string | null;
   userConfirmedAt: string | null;
+  baseAmount?: number;
+  discountAmount?: number;
+  promoLabel?: string | null;
 }
 
 export interface AdminTransactionView extends TransactionRecord {
@@ -130,10 +133,93 @@ export interface AdminTransactionView extends TransactionRecord {
   methodLabel: string | null;
   senderName: string | null;
   userConfirmedAt: string | null;
+  baseAmount: number;
+  discountAmount: number;
+  promoLabel: string | null;
 }
 
 export interface UserTransactionView extends TransactionRecord {
   methodLabel: string | null;
   senderName: string | null;
   userConfirmedAt: string | null;
+  baseAmount?: number;
+  discountAmount?: number;
+  promoLabel?: string | null;
+}
+
+export type DiscountKind = "percent" | "fixed";
+
+export interface FirstPurchasePromoConfig {
+  enabled: boolean;
+  label: string;
+  discountKind: DiscountKind;
+  discountValue: number;
+  appliesTo: "all" | PlanId;
+}
+
+export interface ScheduledPromoEvent {
+  id: string;
+  name: string;
+  badgeText: string;
+  discountKind: DiscountKind;
+  discountValue: number;
+  appliesTo: "all" | PlanId;
+  /** "YYYY-MM-DD" when repeatYearly === false, or "MM-DD" when repeatYearly === true */
+  startDate: string;
+  /** "YYYY-MM-DD" when repeatYearly === false, or "MM-DD" when repeatYearly === true */
+  endDate: string;
+  repeatYearly: boolean;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface PromoSettingsDoc {
+  version: 1;
+  firstPurchase: FirstPurchasePromoConfig;
+  events: ScheduledPromoEvent[];
+}
+
+export interface ResolvedPlanPricing {
+  planId: PlanId;
+  baseAmount: number;
+  finalAmount: number;
+  discountAmount: number;
+  discountPercentEquiv: number;
+  appliedPromoLabel: string | null;
+  appliedPromoSource: "first_purchase" | "event" | null;
+  eventBadge: string | null;
+}
+
+export interface PricingQuoteResponse {
+  eligibleFirstPurchase: boolean;
+  firstPurchasePromo: FirstPurchasePromoConfig;
+  activeEvents: ScheduledPromoEvent[];
+  plans: Record<PlanId, ResolvedPlanPricing>;
+}
+
+export interface IncomeMonthlyPoint {
+  monthKey: string; // YYYY-MM
+  monthLabel: string;
+  grossIdr: number;
+  netEstimatedIdr: number;
+  paidCount: number;
+}
+
+export interface AdminIncomeSummary {
+  totalGrossIdr: number;
+  totalEstimatedNetIdr: number;
+  thisMonthGrossIdr: number;
+  thisMonthNetIdr: number;
+  todayGrossIdr: number;
+  last7DaysGrossIdr: number;
+  paidTransactionsCount: number;
+  pendingTransactionsCount: number;
+  failedTransactionsCount: number;
+  averageOrderValueIdr: number;
+  totalDiscountGivenIdr: number;
+  byPlan: {
+    pro_weekly: { count: number; grossIdr: number };
+    pro_monthly: { count: number; grossIdr: number };
+  };
+  monthlySeries: IncomeMonthlyPoint[];
 }
