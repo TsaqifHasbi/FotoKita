@@ -264,6 +264,7 @@ function PricingContent() {
   };
 
   const handleStartCheckout = async () => {
+    if (loading) return;
     if (!viewer.user) {
       router.push("/login?next=/pricing");
       return;
@@ -570,15 +571,17 @@ function PricingContent() {
 
               <button
                 type="button"
-                disabled={checkingOut}
+                disabled={checkingOut || loading}
                 onClick={() => void handleStartCheckout()}
                 className="flex min-h-11 w-full items-center justify-center rounded-xl bg-sky-700 px-4 text-sm font-bold text-white transition hover:bg-sky-800 active:bg-sky-900 disabled:opacity-60"
               >
-                {checkingOut
-                  ? "Menyiapkan Tagihan..."
-                  : selectedPlan === "pro_weekly"
-                    ? "Pilih Pro Mingguan (Rp 15.000)"
-                    : "Pilih Pro Bulanan (Rp 39.000)"}
+                {loading
+                  ? "Memeriksa Sesi Akun..."
+                  : checkingOut
+                    ? "Menyiapkan Tagihan..."
+                    : selectedPlan === "pro_weekly"
+                      ? "Pilih Pro Mingguan (Rp 15.000)"
+                      : "Pilih Pro Bulanan (Rp 39.000)"}
               </button>
 
               {checkoutData && !checkoutModalOpen && (
@@ -807,9 +810,13 @@ function PricingContent() {
                     </div>
 
                     {checkoutData.autoQris.isSandbox && (
-                      <div className="w-full space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-left text-[11px] leading-relaxed text-slate-700">
+                      <div className="w-full space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-left text-[11px] leading-relaxed text-slate-800">
                         <p className="font-extrabold text-amber-950">
-                          Cara tes bayar gratis di Sandbox Midtrans:
+                          Ini QRIS Simulasi (Sandbox) · Jangan scan pakai M-Banking / DANA asli di HP
+                        </p>
+                        <p className="text-slate-700">
+                          Aplikasi bank/e-wallet asli pasti menolak QR Sandbox supaya saldo Anda
+                          tidak terpotong. Untuk mengetes bayar sampai paket Pro aktif:
                         </p>
                         <ol className="list-decimal space-y-1 pl-4">
                           <li>
